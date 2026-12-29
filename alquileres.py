@@ -26,12 +26,40 @@ def listar(solo_activos=True):
     return db.consultar(sql)
 
 
+def _clave_codigo(c):
+    return " ".join((c or "").lower().split())
+
+
+def codigo_repetido(codigo, excluir_id=None):
+    """El alquiler (terminado o no) que ya usa ese número de la inmobiliaria, o None."""
+    clave = _clave_codigo(codigo)
+    if not clave:
+        return None
+    for a in listar(False):
+        if a["id"] != excluir_id and _clave_codigo(a["codigo"]) == clave:
+            return a
+    return None
+
+
+def siguiente_codigo():
+    """El número que sigue al más alto cargado (para sugerirlo al dar de alta)."""
+    nums = [int(a["codigo"]) for a in listar(False) if a["codigo"].strip().isdigit()]
+    return str(max(nums) + 1) if nums else "1"
+
+
 def obtener(alquiler_id):
     f = db.consultar("SELECT * FROM alquileres WHERE id=?", (alquiler_id,))
     return f[0] if f else None
 
 
-def _validar(d):
+def _validar(d, excluir_id=None):
+    d["codigo"] = (d.get("codigo") or "").strip()
+    if not d["codigo"]:
+        raise ValueError("Completá el número de alquiler (el de la inmobiliaria).")
+    otro = codigo_repetido(d["codigo"], excluir_id)
+    if otro:
+        raise ValueError(f"El número {d['codigo']} ya lo tiene el alquiler de {otro['direccion']}"
+                         f" ({otro['inquilino']}). Cada alquiler lleva un número distinto.")
     if not d["direccion"].strip() or not d["inquilino"].strip():
         raise ValueError("Completá la dirección y el inquilino.")
     if d["monto_inicial"] <= 0:
@@ -44,12 +72,14 @@ def _validar(d):
 
 SERVICIOS_STANDARD = config.SERVICIOS_STANDARD
 
-_CAMPOS = ("direccion", "inquilino", "propietario", "inicio", "monto_inicial", "periodo_meses", "indice",
+_CAMPOS = ("codigo", "direccion", "inquilino", "propietario", "inicio", "monto_inicial", "periodo_meses", "indice",
            "duracion_meses", "notas", "servicios", "servicios_extra", "texto_servicios", "texto_recibo", "texto_aumento",
            "texto_primer_aumento", "texto_ultimo_mes")
 
 
 def crear(**d):
+    if not (d.get("codigo") or "").strip():
+        d["codigo"] = siguiente_codigo()
     d.setdefault("propietario", ""); d.setdefault("duracion_meses", 0); d.setdefault("notas", "")
     d.setdefault("servicios", ";".join(SERVICIOS_STANDARD)); d.setdefault("servicios_extra", "")
     d.setdefault("texto_servicios", "")
@@ -62,7 +92,7 @@ def crear(**d):
 
 
 def actualizar(alquiler_id, **d):
-    _validar(d)
+    _validar(d, alquiler_id)
     previo = obtener(alquiler_id)
     sets = ", ".join(f"{c}=?" for c in _CAMPOS)
     db.ejecutar(f"UPDATE alquileres SET {sets} WHERE id=?", [d[c] for c in _CAMPOS] + [alquiler_id])

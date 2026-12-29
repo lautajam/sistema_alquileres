@@ -39,6 +39,9 @@ class DialogoAlquiler(QDialog):
 
         # --- Contrato ---
         c = QWidget(); f = QFormLayout(c)
+        self.codigo = QLineEdit(a.get("codigo") or ("" if a else A.siguiente_codigo()))
+        self.codigo.setMaximumWidth(120)
+        self.codigo.setToolTip("El número con el que la inmobiliaria identifica este alquiler. Tiene que ser único.")
         self.direccion = QLineEdit(a.get("direccion", ""))
         self.inquilino = QLineEdit(a.get("inquilino", ""))
         self.propietario = QLineEdit(a.get("propietario", ""))
@@ -60,6 +63,7 @@ class DialogoAlquiler(QDialog):
         self.duracion.setSpecialValueText("Sin dato")
         self.duracion.setSuffix(" meses")
         self.notas = QLineEdit(a.get("notas", ""))
+        f.addRow("N° de alquiler:", self.codigo)
         f.addRow("Dirección de la propiedad:", self.direccion)
         f.addRow("Inquilino:", self.inquilino)
         f.addRow("Propietario:", self.propietario)
@@ -131,7 +135,7 @@ class DialogoAlquiler(QDialog):
             monto = a_float(self.monto.text())
         except ValueError:
             return QMessageBox.warning(self, config.APP_TITULO, "El valor inicial no es un número válido.")
-        d = dict(direccion=self.direccion.text().strip(), inquilino=self.inquilino.text().strip(),
+        d = dict(codigo=self.codigo.text().strip(), direccion=self.direccion.text().strip(), inquilino=self.inquilino.text().strip(),
                  propietario=self.propietario.text().strip(), inicio=qdate_a_periodo(self.inicio.date()),
                  monto_inicial=monto, periodo_meses=self.periodo.value(), indice=self.indice.currentText(),
                  duracion_meses=self.duracion.value(), notas=self.notas.text().strip(),
@@ -139,7 +143,7 @@ class DialogoAlquiler(QDialog):
                  servicios_extra=self.serv_extra.text().strip(), texto_servicios=self.texto_serv.text().strip(),
                  **{col: w.toPlainText().strip() for col, w in self.textos.items()})
         try:
-            A._validar(d)
+            A._validar(d, self._id)
         except ValueError as e:
             return QMessageBox.warning(self, config.APP_TITULO, str(e))
         otro = A.direccion_repetida(d["direccion"], self._id)
@@ -259,8 +263,8 @@ class PestanaAlquileres(QWidget):
         self.app = app
         lay = QVBoxLayout(self)
         barra = QHBoxLayout()
-        self.t = tabla(["Dirección", "Inquilino", "Propietario", "Arranque", "Valor inicial", "Cada", "Índice",
-                        "Monto actual", "Próx. aumento", "Vence contrato", "Estado"], estirar=(0, 1, 2),
+        self.t = tabla(["N°", "Dirección", "Inquilino", "Propietario", "Arranque", "Valor inicial", "Cada", "Índice",
+                        "Monto actual", "Próx. aumento", "Vence contrato", "Estado"], estirar=(1, 2, 3),
                        vacio="Todavía no hay alquileres: tocá «Nuevo» para cargar el primero.")
         b = botones(barra, (("Nuevo", self.nuevo), ("Editar", self.editar), ("Generar recibo", self.generar_recibo),
                             ("Recibos del mes...", app.recibos_del_mes),
@@ -312,17 +316,17 @@ class PestanaAlquileres(QWidget):
                 vence = A.vence_contrato(a)
                 fin = bool(vence and prox > vence) or not a["activo"]   # termina antes del próximo aumento, o ya terminó
                 monto = A.monto_en(a, hoy)
-                vals = [a["direccion"], a["inquilino"], a["propietario"], periodo_texto(a["inicio"]).title(),
+                vals = [a["codigo"] or "-", a["direccion"], a["inquilino"], a["propietario"], periodo_texto(a["inicio"]).title(),
                         "$ " + fmt_pesos(a["monto_inicial"]), f"{a['periodo_meses']} m.", a["indice"],
                         "$ " + fmt_pesos(monto), "-" if fin else periodo_texto(prox).title(),
                         periodo_texto(vence).title() if vence else "-",
                         "Terminado" if not a["activo"] else "Activo"]
-                orden = [a["direccion"].lower(), a["inquilino"].lower(), a["propietario"].lower(), a["inicio"],
+                orden = [int(a["codigo"]) if a["codigo"].isdigit() else 10**9, a["direccion"].lower(), a["inquilino"].lower(), a["propietario"].lower(), a["inicio"],
                          a["monto_inicial"], a["periodo_meses"], a["indice"], monto, "9999-99" if fin else prox,
                          vence or "9999-99", a["activo"]]
                 color = "#d9d9d9" if not a["activo"] else "#fff2cc" if prox <= hoy and not fin else None
                 for j, v in enumerate(vals):
-                    t.setItem(i, j, celda(v, derecha=j in (4, 7), color=color, orden=orden[j]))
+                    t.setItem(i, j, celda(v, derecha=j in (0, 5, 8), color=color, orden=orden[j]))
                 t.item(i, 0).setData(Qt.UserRole, a["id"])
                 if not a["activo"]:
                     for j in range(len(vals)):

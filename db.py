@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS alquileres (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    codigo TEXT NOT NULL DEFAULT '',   -- número propio de la inmobiliaria (nada que ver con el id interno)
     direccion TEXT NOT NULL,
     inquilino TEXT NOT NULL,
     propietario TEXT NOT NULL DEFAULT '',
@@ -132,6 +133,8 @@ def _migrar(con):
         con.execute("ALTER TABLE recibos ADD COLUMN tipo TEXT NOT NULL DEFAULT 'normal'")
         con.execute("UPDATE recibos SET tipo='blanco' WHERE alquiler_id IS NULL AND direccion='(recibo en blanco)'")
         con.execute("UPDATE recibos SET tipo='manual' WHERE alquiler_id IS NULL AND tipo='normal'")
+    if "codigo" not in cols:               # número de alquiler de la inmobiliaria (los viejos quedan sin número)
+        con.execute("ALTER TABLE alquileres ADD COLUMN codigo TEXT NOT NULL DEFAULT ''")
     if "terminado_en" not in cols:         # mes en que se dio por terminado (vacío = no terminado)
         con.execute("ALTER TABLE alquileres ADD COLUMN terminado_en TEXT NOT NULL DEFAULT ''")
     for nombre in ("servicios", "servicios_extra", "texto_servicios", "texto_recibo", "texto_aumento",

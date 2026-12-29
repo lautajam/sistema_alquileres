@@ -31,6 +31,25 @@ class PruebasAlquileres(base.PruebaConDatos):
         with self.assertRaises(ValueError):
             nuevo(indice="XYZ")
 
+    def test_numero_de_alquiler_propio_y_unico(self):
+        i = nuevo(codigo="A-15")
+        self.assertEqual(A.obtener(i)["codigo"], "A-15")
+        self.assertNotEqual(A.obtener(i)["id"], "A-15")
+        with self.assertRaises(ValueError):
+            nuevo(codigo=" a-15 ")                       # repetido (sin mayúsculas ni espacios)
+        sin = A.obtener(nuevo())                          # sin número: se sugiere el que sigue
+        self.assertEqual(sin["codigo"], "1")
+        self.assertEqual(A.siguiente_codigo(), "2")
+        d = {c: A.obtener(i)[c] for c in A._CAMPOS}
+        d["codigo"] = ""
+        with self.assertRaises(ValueError):
+            A.actualizar(i, **d)
+        d["codigo"] = "1"
+        with self.assertRaises(ValueError):
+            A.actualizar(i, **d)
+        d["codigo"] = "A-15"
+        A.actualizar(i, **d)                              # puede quedarse con el suyo
+
     def test_aplicar_y_deshacer_aumento(self):
         i = nuevo()
         mes = sumar_meses(mes_actual(), 1)

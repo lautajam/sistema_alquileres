@@ -54,14 +54,16 @@ class PruebasUI(base.PruebaConDatos):
 
     def test_ordenar_y_terminados_al_final(self):
         t = self.w.t_alq.t
-        t.sortByColumn(0, Qt.AscendingOrder)
-        self.assertEqual(self._col(t), ["Alfa 2", "Mitad 3", "Zeta 1"])
+        t.sortByColumn(1, Qt.AscendingOrder)
+        self.assertEqual(self._col(t, 1), ["Alfa 2", "Mitad 3", "Zeta 1"])
+        t.sortByColumn(0, Qt.AscendingOrder)                          # por N° de alquiler
+        self.assertEqual(self._col(t, 0), ["1", "2", "3"])
         A.terminar(A.listar()[0]["id"])                               # Alfa 2
         self.w.refrescar()
         for orden in (Qt.AscendingOrder, Qt.DescendingOrder):
-            t.sortByColumn(0, orden)
-            self.assertEqual(self._col(t)[-1], "Alfa 2")
-            self.assertEqual(self.w.t_alq.t.item(t.rowCount() - 1, 10).text(), "Terminado")
+            t.sortByColumn(1, orden)
+            self.assertEqual(self._col(t, 1)[-1], "Alfa 2")
+            self.assertEqual(self.w.t_alq.t.item(t.rowCount() - 1, 11).text(), "Terminado")
 
     def test_selector_de_mes_apaga_lo_que_no_se_puede_elegir(self):
         sel = self.w.t_aum.mes
