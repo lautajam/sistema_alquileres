@@ -56,7 +56,7 @@ class PruebasUI(base.PruebaConDatos):
         t = self.w.t_alq.t
         t.sortByColumn(1, Qt.AscendingOrder)
         self.assertEqual(self._col(t, 1), ["Alfa 2", "Mitad 3", "Zeta 1"])
-        t.sortByColumn(0, Qt.AscendingOrder)                          # por N° de alquiler
+        t.sortByColumn(0, Qt.AscendingOrder)                          # por N° de cliente
         self.assertEqual(self._col(t, 0), ["1", "2", "3"])
         A.terminar(A.listar()[0]["id"])                               # Alfa 2
         self.w.refrescar()

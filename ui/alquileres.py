@@ -41,7 +41,7 @@ class DialogoAlquiler(QDialog):
         c = QWidget(); f = QFormLayout(c)
         self.codigo = QLineEdit(a.get("codigo") or ("" if a else A.siguiente_codigo()))
         self.codigo.setMaximumWidth(120)
-        self.codigo.setToolTip("El número con el que la inmobiliaria identifica este alquiler. Tiene que ser único.")
+        self.codigo.setToolTip("El número de cliente con el que la inmobiliaria identifica este alquiler. Tiene que ser único.")
         self.direccion = QLineEdit(a.get("direccion", ""))
         self.inquilino = QLineEdit(a.get("inquilino", ""))
         self.propietario = QLineEdit(a.get("propietario", ""))
@@ -63,7 +63,7 @@ class DialogoAlquiler(QDialog):
         self.duracion.setSpecialValueText("Sin dato")
         self.duracion.setSuffix(" meses")
         self.notas = QLineEdit(a.get("notas", ""))
-        f.addRow("N° de alquiler:", self.codigo)
+        f.addRow("N° de cliente:", self.codigo)
         f.addRow("Dirección de la propiedad:", self.direccion)
         f.addRow("Inquilino:", self.inquilino)
         f.addRow("Propietario:", self.propietario)
@@ -263,7 +263,7 @@ class PestanaAlquileres(QWidget):
         self.app = app
         lay = QVBoxLayout(self)
         barra = QHBoxLayout()
-        self.t = tabla(["N°", "Dirección", "Inquilino", "Propietario", "Arranque", "Valor inicial", "Cada", "Índice",
+        self.t = tabla(["N° cliente", "Dirección", "Inquilino", "Propietario", "Arranque", "Valor inicial", "Cada", "Índice",
                         "Monto actual", "Próx. aumento", "Vence contrato", "Estado"], estirar=(1, 2, 3),
                        vacio="Todavía no hay alquileres: tocá «Nuevo» para cargar el primero.")
         b = botones(barra, (("Nuevo", self.nuevo), ("Editar", self.editar), ("Generar recibo", self.generar_recibo),

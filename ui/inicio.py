@@ -53,7 +53,7 @@ class _Tarjeta(QFrame):
 
 
 class PestanaInicio(QWidget):
-    """Resumen: aumentos pendientes, recibos del mes, contratos por vencer y total a cobrar."""
+    """Resumen: aumentos pendientes, recibos del mes, contratos por vencer."""
 
     def __init__(self, app):
         super().__init__()
@@ -63,18 +63,16 @@ class PestanaInicio(QWidget):
         self.mes.setStyleSheet("font-size: 14pt; font-weight: bold;")
         lay.addWidget(self.mes)
         fila = QHBoxLayout()
-        self.c_aum, self.c_rec, self.c_ven, self.c_tot = (_Tarjeta("Aumentos pendientes"), _Tarjeta("Recibos del mes"),
-                                                          _Tarjeta("Contratos por vencer (90 días)"),
-                                                          _Tarjeta("Total a cobrar del mes"))
+        self.c_aum, self.c_rec, self.c_ven = (_Tarjeta("Aumentos pendientes"), _Tarjeta("Recibos del mes"),
+                                              _Tarjeta("Contratos por vencer (90 días)"))
         self.c_aum.boton("Ver aumentos", lambda: app.ir_a(app.t_aum))
         self.c_rec.boton("Generar recibos del mes...", app.recibos_del_mes)
         self.c_ven.boton("Ver alquileres", lambda: app.ir_a(app.t_alq))
-        self.c_tot.boton("Ver planilla", lambda: app.ir_a(app.t_pla))
         self.barra = QProgressBar()
         self.barra.setTextVisible(False)
         self.barra.setFixedHeight(8)
         self.c_rec.layout().insertWidget(3, self.barra)
-        for c in (self.c_aum, self.c_rec, self.c_ven, self.c_tot):
+        for c in (self.c_aum, self.c_rec, self.c_ven):
             fila.addWidget(c, 1)
         lay.addLayout(fila)
         listas = QHBoxLayout()
@@ -114,12 +112,6 @@ class PestanaInicio(QWidget):
         self.c_ven.valor.setText(str(len(venc)))
         self.c_ven.detalle.setText(f"{len(en_60)} en los próximos 60 días (incluye los ya vencidos)." if venc
                                    else "Ninguno vence pronto.")
-        total = sum(e["monto"] for e in estado if e["monto"] is not None)
-        cobrado = sum(e["monto"] for e in hechos if e["monto"] is not None)
-        sin_monto = sum(1 for e in estado if e["monto"] is None)
-        self.c_tot.valor.setText("$ " + fmt_pesos(total))
-        self.c_tot.detalle.setText(f"Hecho: $ {fmt_pesos(cobrado)} · falta: $ {fmt_pesos(total - cobrado)}" +
-                                   (f"\n{plural(sin_monto, 'alquiler')} sin monto definido todavía." if sin_monto else ""))
         pendientes = [e for e in estado if not e["hecho"]]
         self.l_pend.setText(f"Recibos que faltan hacer ({len(pendientes)})")
         self.t_pend.setRowCount(len(pendientes))

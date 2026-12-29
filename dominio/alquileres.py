@@ -55,11 +55,11 @@ def obtener(alquiler_id):
 def _validar(d, excluir_id=None):
     d["codigo"] = (d.get("codigo") or "").strip()
     if not d["codigo"]:
-        raise ValueError("Completá el número de alquiler (el de la inmobiliaria).")
+        raise ValueError("Completá el número de cliente (el de la inmobiliaria).")
     otro = codigo_repetido(d["codigo"], excluir_id)
     if otro:
-        raise ValueError(f"El número {d['codigo']} ya lo tiene el alquiler de {otro['direccion']}"
-                         f" ({otro['inquilino']}). Cada alquiler lleva un número distinto.")
+        raise ValueError(f"El número {d['codigo']} ya lo tiene el cliente del alquiler de {otro['direccion']}"
+                         f" ({otro['inquilino']}). Cada cliente lleva un número distinto.")
     if not d["direccion"].strip() or not d["inquilino"].strip():
         raise ValueError("Completá la dirección y el inquilino.")
     if d["monto_inicial"] <= 0:

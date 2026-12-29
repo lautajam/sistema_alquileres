@@ -296,7 +296,7 @@ class PruebasPantallas(base.PruebaConDatos):
         self.w.refrescar()
         ini = self.w.t_ini
         self.assertEqual(ini.c_rec.valor.text(), "0 de 2")
-        self.assertIn("200.000", ini.c_tot.valor.text())
+        self.assertFalse(hasattr(ini, "c_tot"))                      # ya no hay total a cobrar
         self.assertEqual(ini.t_pend.rowCount(), 2)
         A.set_tilde(self.a, mes_actual(), True)
         self.w.refrescar()
