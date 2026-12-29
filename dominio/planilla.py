@@ -45,7 +45,6 @@ def generar(anio, ruta=None):
     ws = wb.active
     ws.title = "Alquileres"
     _encabezado(ws, ["Dirección", "Inquilino", "Propietario", "Índice", "Cada (meses)"] + [f"{m} {anio}" for m in _MESES])
-    totales, cobrados = [0.0] * 13, [0.0] * 13
     for a in alquileres.listar(False):
         terminado = not a["activo"]
         fila = [a["direccion"] + (" (RESCINDIDO)" if terminado else ""), a["inquilino"], a["propietario"], a["indice"],
@@ -68,10 +67,6 @@ def generar(anio, ruta=None):
             c = ws.cell(row=ws.max_row, column=5 + n)
             mes = f"{anio}-{n:02d}"
             if valor is not None:
-                if isinstance(valor, (int, float)):
-                    totales[n] += valor
-                    if mes in recibos:
-                        cobrados[n] += valor
                 c.number_format = '"$" #,##0.00'
                 c.alignment = Alignment(horizontal="right")
                 if mes in recibos:
@@ -79,16 +74,6 @@ def generar(anio, ruta=None):
                 if mes == alquileres.vence_contrato(a):
                     c.fill = _ROJO
                     c.font = Font(bold=True, color="FFFFFF")
-    for etiqueta, valores, solo_hechos in (("TOTAL DEL MES", totales, False), ("Recibos hechos", cobrados, True)):
-        ws.append([etiqueta, "", "", "", ""])
-        fila = ws.max_row
-        for n in range(1, 13):
-            cel = ws.cell(row=fila, column=5 + n, value=valores[n] or None)
-            cel.number_format = '"$" #,##0.00'
-            cel.alignment = Alignment(horizontal="right")
-        for c in ws[fila]:
-            c.font = Font(bold=True)
-            c.fill = _VERDE if solo_hechos else PatternFill("solid", fgColor="D9D9D9")
     for i, ancho in enumerate([34, 26, 26, 12, 12] + [14] * 12, start=1):
         ws.column_dimensions[get_column_letter(i)].width = ancho
     ws.freeze_panes = "C2"

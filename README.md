@@ -18,10 +18,10 @@ Todo se guarda al lado del programa; no usa servidores ni cuentas.
 
 | Pestaña | Para qué sirve |
 |---|---|
-| **Inicio** | Resumen del mes: aumentos pendientes, recibos hechos (X de Y), contratos por vencer (aviso a 60/90 días) |
+| **Inicio** | Resumen del mes: aumentos pendientes, recibos hechos (X de Y), contratos por vencer (aviso a 60/90 días) e índices del mes (cuáles ya salieron y cuál es un supuesto). |
 | **Alquileres** | Alta, edición, historial de aumentos, rescindir y renovar contratos, generar recibos (del mes de todos los alquileres de una vez, común, manual o en blanco). |
 | **Aumentos** | Aumentos del mes (y atrasados) con el monto calculado según el índice; se aplican con redondeo a elección. |
-| **Planilla** | Pagos del año mes por mes, con totales; doble clic en un mes para tildar/destildar el recibo. Se exporta a Excel. |
+| **Planilla** | Pagos del año mes por mes; doble clic en un mes para tildar/destildar el recibo. Se exporta a Excel. |
 | **Índices** | Valores de ICL, IPC y CER (se bajan solos de internet una vez por mes; se pueden cargar a mano). |
 | **Recibos** | Historial de recibos con filtros (mes, alquiler, estado del mail), anulación («ANULADO» en el PDF, el número no se reutiliza) y envío por mail de los tildados. |
 

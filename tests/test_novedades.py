@@ -359,23 +359,16 @@ class PruebasPantallas(base.PruebaConDatos):
         t.f_mail.setCurrentIndex(t.f_mail.findData("anulado"))
         self.assertEqual(t.t.rowCount(), 1)
 
-    def test_planilla_tiene_filas_de_totales(self):
-        pla = self.w.t_pla
-        pla.anio.setAnio(int(mes_actual()[:4]))
-        hoy = int(mes_actual()[5:7])
-        fila = pla.t.rowCount() - 2
-        self.assertEqual(pla.t.item(fila, 0).text(), "TOTAL DEL MES")
-        self.assertEqual(pla.t.item(fila, 1 + hoy).text(), "200.000")
-        self.assertEqual(pla.t.item(fila + 1, 1 + hoy).text(), "-")
-
-    def test_planilla_excel_con_totales(self):
+    def test_planilla_no_muestra_totales_de_plata(self):
         from dominio import planilla
         from openpyxl import load_workbook
+        pla = self.w.t_pla
+        pla.anio.setAnio(int(mes_actual()[:4]))
+        self.assertEqual(pla.t.rowCount(), len(A.listar(False)))              # solo los alquileres, sin filas de totales
         ruta = planilla.generar(int(mes_actual()[:4]), os.path.join(self.tmp, "p.xlsx"))
         ws = load_workbook(ruta)["Alquileres"]
-        etiquetas = [ws.cell(row=r, column=1).value for r in range(1, ws.max_row + 1)]
-        fila = etiquetas.index("TOTAL DEL MES") + 1
-        self.assertEqual(ws.cell(row=fila, column=5 + int(mes_actual()[5:7])).value, 200000)
+        etiquetas = [str(ws.cell(row=r, column=1).value) for r in range(1, ws.max_row + 1)]
+        self.assertFalse([e for e in etiquetas if e.upper().startswith(("TOTAL", "RECIBOS HECHOS"))])
 
     def test_cambio_de_mes_con_la_app_abierta(self):
         self.w._mes_visto = "2000-01"

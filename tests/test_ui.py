@@ -89,8 +89,7 @@ class PruebasUI(base.PruebaConDatos):
         A.terminar(i)
         self.w.refrescar()
         textos = self._col(self.w.t_pla.t)
-        self.assertTrue(textos[-3].endswith("(rescindido)"))          # las dos últimas filas son los totales
-        self.assertEqual(textos[-2:], ["TOTAL DEL MES", "Recibos hechos"])
+        self.assertTrue(textos[-1].endswith("(rescindido)"))          # va al final y no hay filas de totales
 
     def test_historial_y_renovar_dialogos(self):
         a = A.obtener(A.listar()[0]["id"])

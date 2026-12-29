@@ -291,7 +291,7 @@ class App(QMainWindow):
         indices_txt = "".join(f"<li><b>{n}</b>: {c['desc']}</li>" for n, c in indices.INDICES.items())
         QMessageBox.information(self, "Ayuda", f"""<h3>Inicio</h3>
 <p>Resumen del mes: aumentos pendientes, recibos hechos (X de Y), contratos que vencen en los próximos 90 días
-({naranja} los de los próximos 60, {rojo} los que ya vencieron) y el total a cobrar. Desde acá se hacen de una vez
+({naranja} los de los próximos 60, {rojo} los que ya vencieron) y el estado de los índices del mes. Desde acá se hacen de una vez
 los recibos del mes.</p>
 <h3>Alquileres</h3>
 <p>{naranja} el alquiler ya tiene un aumento para hacer (se ve en la pestaña Aumentos).<br>
