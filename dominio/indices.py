@@ -223,15 +223,15 @@ def estimados_ipc():
 
 def estado_del_mes(mes=None):
     """
-    Para cada índice, el dato que hace falta para los aumentos de este mes (el del mes, o el anterior en el IPC):
-    [{indice, mes (el dato que corresponde), estado ('publicado' | 'estimado' | 'falta'), valor, variacion}].
+    Para cada índice, el dato de ESE mes (sin contar el desfase del IPC):
+    [{indice, mes, estado ('publicado' | 'estimado' | 'falta'), valor, variacion}].
     'estimado' es solo el IPC que todavía no salió y se calcula con la inflación del último mes publicado.
     """
     mes = mes or mes_actual()
     estimados = {m: (v, var) for m, v, var in estimados_ipc()}
     salida = []
-    for n, cfg in INDICES.items():
-        m = sumar_meses(mes, -cfg["desfase"])
+    for n in INDICES:
+        m = mes
         valor = _valor(n, m)
         variacion = None
         if valor is not None:

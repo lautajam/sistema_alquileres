@@ -205,7 +205,7 @@ class PruebasIndices(base.PruebaConDatos):
         est = {e["indice"]: e for e in indices.estado_del_mes()}
         self.assertEqual(est["ICL"]["estado"], "publicado")
         self.assertEqual(est["IPC"]["estado"], "estimado")
-        self.assertEqual(est["IPC"]["mes"], sumar_meses(hoy, -1))              # el IPC va con un mes de desfase
+        self.assertEqual(est["IPC"]["mes"], hoy)                               # el del mes en curso, sin desfase
         self.assertAlmostEqual(est["IPC"]["variacion"], 2.0)
         self.assertEqual(est["CER"]["estado"], "falta")
 
