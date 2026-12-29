@@ -14,10 +14,10 @@ import calendar
 import json
 from datetime import date
 
-import config
-import db
-import indices
-from utils import fmt_decimal, fmt_pesos, mes_actual, periodo_texto, diferencia_meses, ruta_absoluta_recibo, ruta_relativa_recibo, sumar_meses
+from nucleo import config
+from nucleo import db
+from dominio import indices
+from nucleo.utils import fmt_decimal, fmt_pesos, mes_actual, periodo_texto, diferencia_meses, ruta_absoluta_recibo, ruta_relativa_recibo, sumar_meses
 
 
 def listar(solo_activos=True):

@@ -8,7 +8,8 @@ import sys
 def get_base_path():
     if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
-    return os.path.dirname(os.path.abspath(__file__))
+    # este archivo está en nucleo/: la carpeta del programa es la de arriba
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 CODIGO_DIR = get_base_path()

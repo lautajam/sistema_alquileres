@@ -45,16 +45,16 @@ Estas carpetas tienen datos personales y **no se suben a git** (ver `.gitignore`
 
 ## Cómo está armado
 
-| Archivo | Rol |
+El código está en tres paquetes; en la raíz quedan solo los dos programas que se ejecutan.
+
+| Ubicación | Rol |
 |---|---|
-| `main.py` | Arranque: instancia única, errores no manejados, traducciones de Qt. |
-| `config.py`, `db.py` | Rutas y base de datos SQLite (con migraciones). |
-| `alquileres.py` | Lógica de contratos, aumentos, historial, renovaciones y recibos. |
-| `indices.py` | Descarga y cálculo de los índices (BCRA e INDEC). |
-| `recibo.py`, `pdf_generator.py`, `planilla.py` | Datos del recibo, PDF y Excel. |
-| `correo.py`, `secreto.py`, `maestro.py`, `backup.py`, `utils.py` | Mail, cifrado de la clave (DPAPI), contraseña maestra, backups y utilidades. |
-| `ui.py` | Ventana principal. Cada pestaña está en su archivo: `ui_alquileres.py`, `ui_aumentos.py`, `ui_planilla.py`, `ui_indices.py`, `ui_recibos.py`. |
-| `ui_config.py`, `ui_mail.py`, `ui_maestro.py`, `ui_base.py`, `ui_comun.py`, `estilo.py` | Diálogos, piezas compartidas y tema oscuro. |
+| `main.py` | Arranque de la app: instancia única, errores no manejados, traducciones de Qt. |
+| `demo.py` | Abre la app con datos inventados (ver más abajo). |
+| `nucleo/` | Lo básico que usa todo lo demás: `config` (rutas), `db` (SQLite con migraciones), `utils`, `logging_config` y `secreto` (cifrado de la clave con DPAPI). |
+| `dominio/` | La lógica, sin pantallas: `alquileres` (contratos, aumentos, historial, renovaciones y recibos), `indices` (BCRA e INDEC), `recibo`, `pdf_generator`, `planilla` (Excel), `correo`, `maestro` (contraseña maestra) y `backup`. |
+| `ui/` | Las pantallas (PySide6). `app` es la ventana principal; cada pestaña está en su archivo (`alquileres`, `aumentos`, `planilla`, `indices`, `recibos`, `inicio`); `config`, `mail`, `maestro` y `backup` son diálogos; `base` y `comun` son piezas compartidas y `estilo` es el tema oscuro. |
+| `tests/` | Pruebas (`python -m unittest discover -s tests`). |
 
 ## Datos de prueba
 

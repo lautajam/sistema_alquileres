@@ -22,8 +22,8 @@ import logging
 import urllib.parse
 import urllib.request
 
-import db
-from utils import diferencia_meses, fmt_decimal, mes_actual, periodo_texto, sumar_meses
+from nucleo import db
+from nucleo.utils import diferencia_meses, fmt_decimal, mes_actual, periodo_texto, sumar_meses
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +58,7 @@ def _desde(indice=None):
     ventana = sumar_meses(mes_actual(), -11)
     if indice is None or indice not in INDICES:
         return ventana
-    import alquileres                      # acá y no arriba: alquileres importa este módulo
+    from dominio import alquileres                      # acá y no arriba: alquileres importa este módulo
     desfase = INDICES[indice]["desfase"]
     try:
         bases = []

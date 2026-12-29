@@ -8,7 +8,7 @@ import sqlite3
 import zipfile
 from datetime import datetime
 
-import config
+from nucleo import config
 
 logger = logging.getLogger(__name__)
 _DIAS_AUTO = 14        # se conservan los backups automáticos de los últimos 14 días...

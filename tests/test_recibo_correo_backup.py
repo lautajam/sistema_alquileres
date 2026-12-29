@@ -5,11 +5,11 @@ from datetime import date
 from unittest import mock
 
 import base
-import alquileres as A
-import backup
-import config
-import correo
-import recibo
+from dominio import alquileres as A
+from dominio import backup
+from nucleo import config
+from dominio import correo
+from dominio import recibo
 
 
 class PruebasRecibo(unittest.TestCase):
@@ -129,7 +129,7 @@ class PruebasBackup(base.PruebaConDatos):
         self.assertTrue(os.path.isfile(ruta))
         A.crear(direccion="Calle 2", inquilino="Beto", inicio="2026-01", monto_inicial=1000, periodo_meses=6, indice="ICL")
         backup.restaurar(ruta)                                           # extrae en config.BASE_DIR (temporal)
-        import db
+        from nucleo import db
         db.iniciar()
         self.assertEqual([a["direccion"] for a in A.listar()], ["Calle 1"])
 

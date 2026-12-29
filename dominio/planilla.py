@@ -15,9 +15,9 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-import alquileres
-import config
-from utils import periodo_texto
+from dominio import alquileres
+from nucleo import config
+from nucleo.utils import periodo_texto
 
 logger = logging.getLogger(__name__)
 

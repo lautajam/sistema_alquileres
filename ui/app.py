@@ -17,30 +17,30 @@ from PySide6.QtGui import QAction, QFont, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QPushButton,
                                QTabWidget, QVBoxLayout, QWidget)
 
-import alquileres as A
-import backup
-import config
-import db
-import indices
-import maestro
-import pdf_generator
-import planilla
-import recibo
-import correo
-import estilo
-from ui_comun import abrir_archivo
-from ui_mail import DialogoPlantillaMail, DialogoSMTP, VentanaRegistroEnvios, enviar_recibo_ui, enviar_varios_ui
-from ui_maestro import VentanaControlMaestro, pedir_maestro
-from utils import mes_actual, periodo_texto, plural
-from ui_alquileres import PestanaAlquileres
-from ui_backup import VentanaCargarBackup
-from ui_aumentos import DialogoAvisoAumentos, PestanaAumentos
-from ui_base import ESTADO, _ESTILO_AVISO, periodo_a_qdate
-from ui_config import DialogoInmobiliaria, DialogoTextosRecibo
-from ui_indices import DialogoProgreso, HiloIndices, PestanaIndices
-from ui_inicio import DialogoAvisoVencimientos, PestanaInicio
-from ui_planilla import PestanaPlanilla
-from ui_recibos import DialogoRecibo, DialogoRecibosDelMes, DialogoReciboManual, PestanaRecibos
+from dominio import alquileres as A
+from dominio import backup
+from nucleo import config
+from nucleo import db
+from dominio import indices
+from dominio import maestro
+from dominio import pdf_generator
+from dominio import planilla
+from dominio import recibo
+from dominio import correo
+from ui import estilo
+from ui.comun import abrir_archivo
+from ui.mail import DialogoPlantillaMail, DialogoSMTP, VentanaRegistroEnvios, enviar_recibo_ui, enviar_varios_ui
+from ui.maestro import VentanaControlMaestro, pedir_maestro
+from nucleo.utils import mes_actual, periodo_texto, plural
+from ui.alquileres import PestanaAlquileres
+from ui.backup import VentanaCargarBackup
+from ui.aumentos import DialogoAvisoAumentos, PestanaAumentos
+from ui.base import ESTADO, _ESTILO_AVISO, periodo_a_qdate
+from ui.config import DialogoInmobiliaria, DialogoTextosRecibo
+from ui.indices import DialogoProgreso, HiloIndices, PestanaIndices
+from ui.inicio import DialogoAvisoVencimientos, PestanaInicio
+from ui.planilla import PestanaPlanilla
+from ui.recibos import DialogoRecibo, DialogoRecibosDelMes, DialogoReciboManual, PestanaRecibos
 
 
 logger = logging.getLogger(__name__)

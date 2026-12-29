@@ -7,16 +7,16 @@ import sys
 
 # pdf_generator (xhtml2pdf) se importa ANTES que PySide6 a propósito: PySide6 instala un import hook
 # que choca con la cadena de imports de xhtml2pdf (se cuelga en certifi). Ver SistemaExpensas/main.py.
-import pdf_generator  # noqa: F401
+from dominio import pdf_generator  # noqa: F401
 
 from PySide6.QtCore import QLibraryInfo, QLockFile, QTranslator
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-import config
-import db
-from logging_config import configurar_logging
-from ui import App
+from nucleo import config
+from nucleo import db
+from nucleo.logging_config import configurar_logging
+from ui.app import App
 
 logger = logging.getLogger(__name__)
 _ICONO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "recursos_qt", "icono.ico")

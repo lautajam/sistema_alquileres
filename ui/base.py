@@ -10,8 +10,8 @@ from datetime import date
 from PySide6.QtCore import QDate, Qt, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
 
-import config
-from utils import mes_actual
+from nucleo import config
+from nucleo.utils import mes_actual
 
 
 def qdate_a_periodo(qd):

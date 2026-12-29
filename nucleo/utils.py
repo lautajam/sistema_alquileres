@@ -5,7 +5,7 @@ import os
 import re
 from datetime import date
 
-import config
+from nucleo import config
 
 
 def mes_actual():

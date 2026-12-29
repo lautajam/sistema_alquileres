@@ -3,8 +3,8 @@
 import unittest
 
 import base
-import alquileres as A
-from utils import mes_actual, sumar_meses
+from dominio import alquileres as A
+from nucleo.utils import mes_actual, sumar_meses
 
 try:
     from PySide6.QtCore import Qt
@@ -22,7 +22,7 @@ class PruebasUI(base.PruebaConDatos):
 
     def setUp(self):
         super().setUp()
-        import ui
+        from ui import app as ui
         self.ui = ui
         ui.App._sincronizacion_al_abrir = lambda self: False        # sin internet
         ui.App.closeEvent = lambda self, ev: ev.accept()            # al cerrar no hace backup ni planilla
@@ -95,7 +95,7 @@ class PruebasUI(base.PruebaConDatos):
     def test_historial_y_renovar_dialogos(self):
         a = A.obtener(A.listar()[0]["id"])
         from PySide6.QtWidgets import QTableWidget
-        from ui_alquileres import DialogoHistorial, DialogoRenovar
+        from ui.alquileres import DialogoHistorial, DialogoRenovar
         d = DialogoHistorial(self.w, a)
         self.assertGreater(d.findChild(QTableWidget).rowCount(), 0)
         self.assertIsNotNone(DialogoRenovar(self.w, a))

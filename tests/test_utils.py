@@ -2,7 +2,7 @@
 import unittest
 
 import base  # noqa: F401
-import utils
+from nucleo import utils
 
 
 class PruebasUtils(unittest.TestCase):

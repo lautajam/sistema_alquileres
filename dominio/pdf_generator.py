@@ -27,7 +27,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from xhtml2pdf import default, pisa
 
-import config
+from nucleo import config
 
 logger = logging.getLogger(__name__)
 

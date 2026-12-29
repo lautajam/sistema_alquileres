@@ -11,12 +11,12 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import QHBoxLayout, QHeaderView, QLabel, QMessageBox, QVBoxLayout, QWidget
 
-import alquileres as A
-import config
-import planilla
-from ui_comun import abrir_archivo, botones, celda, tabla
-from utils import fmt_pesos, periodo_texto
-from ui_base import SelectorAnio
+from dominio import alquileres as A
+from nucleo import config
+from dominio import planilla
+from ui.comun import abrir_archivo, botones, celda, tabla
+from nucleo.utils import fmt_pesos, periodo_texto
+from ui.base import SelectorAnio
 
 
 class PestanaPlanilla(QWidget):

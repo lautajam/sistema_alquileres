@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication, QComboBox, QSpinBox, QWidget
 
 logger = logging.getLogger(__name__)
 
-_DIR_RECURSOS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "recursos_qt").replace("\\", "/")
+_DIR_RECURSOS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "recursos_qt").replace("\\", "/")
 
 COLOR_FONDO = "#0f1115"
 COLOR_TARJETA = "#1a1d24"

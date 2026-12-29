@@ -11,14 +11,14 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QLineEdit, QMenu, QMessageBox, QPushButton, QSpinBox, QTabWidget, QVBoxLayout,
                                QWidget)
 
-import alquileres as A
-import config
-import indices
-import correo
-from ui_comun import Poblando, aceptar_cancelar, botones, buscador, celda, tabla, textos_con_selector
-from ui_maestro import pedir_maestro
-from utils import a_float, fmt_decimal, fmt_pesos, mes_actual, periodo_texto, sumar_meses
-from ui_base import aviso_sin_internet, qdate_a_periodo, selector_mes
+from dominio import alquileres as A
+from nucleo import config
+from dominio import indices
+from dominio import correo
+from ui.comun import Poblando, aceptar_cancelar, botones, buscador, celda, tabla, textos_con_selector
+from ui.maestro import pedir_maestro
+from nucleo.utils import a_float, fmt_decimal, fmt_pesos, mes_actual, periodo_texto, sumar_meses
+from ui.base import aviso_sin_internet, qdate_a_periodo, selector_mes
 
 
 class DialogoAlquiler(QDialog):

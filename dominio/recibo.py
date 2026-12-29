@@ -19,8 +19,8 @@ La firma y las casillas de servicios (AYSA, Edesur, etc.) se completan a mano: n
 import html
 import re
 
-import config
-from utils import fmt_pesos
+from nucleo import config
+from nucleo.utils import fmt_pesos
 
 
 def _centavos(valor):

@@ -9,13 +9,13 @@ from datetime import date
 from unittest import mock
 
 import base
-import alquileres as A
-import backup
-import config
-import correo
-import pdf_generator
-import utils
-from utils import mes_actual, sumar_meses
+from dominio import alquileres as A
+from dominio import backup
+from nucleo import config
+from dominio import correo
+from dominio import pdf_generator
+from nucleo import utils
+from nucleo.utils import mes_actual, sumar_meses
 
 try:
     from PySide6.QtWidgets import QApplication
@@ -277,7 +277,7 @@ class PruebasPantallas(base.PruebaConDatos):
 
     def setUp(self):
         super().setUp()
-        import ui
+        from ui import app as ui
         self.ui = ui
         ui.App._sincronizacion_al_abrir = lambda self: False
         ui.App.closeEvent = lambda self, ev: ev.accept()
@@ -311,13 +311,13 @@ class PruebasPantallas(base.PruebaConDatos):
         self.assertEqual([h[0] for h in hechos], [1, 2])
         self.assertTrue(all(os.path.isfile(h[1]) for h in hechos))
         self.assertEqual(len(A.recibos_del_periodo(mes)), 2)
-        from ui_recibos import DialogoRecibosDelMes
+        from ui.recibos import DialogoRecibosDelMes
         d = DialogoRecibosDelMes(self.w)
         self.assertEqual(d._elegidos(), [])                       # los dos ya tienen recibo
         self.assertEqual(d.t.item(0, 4).text(), "Ya tiene recibo")
 
     def test_dialogo_recibos_del_mes_tilda_los_pendientes(self):
-        from ui_recibos import DialogoRecibosDelMes
+        from ui.recibos import DialogoRecibosDelMes
         d = DialogoRecibosDelMes(self.w)
         self.assertEqual(len(d._elegidos()), 2)
         d._ok()
@@ -365,7 +365,7 @@ class PruebasPantallas(base.PruebaConDatos):
         self.assertEqual(pla.t.item(fila + 1, 1 + hoy).text(), "-")
 
     def test_planilla_excel_con_totales(self):
-        import planilla
+        from dominio import planilla
         from openpyxl import load_workbook
         ruta = planilla.generar(int(mes_actual()[:4]), os.path.join(self.tmp, "p.xlsx"))
         ws = load_workbook(ruta)["Alquileres"]
@@ -387,15 +387,15 @@ class PruebasPantallas(base.PruebaConDatos):
 
     def test_ventana_cargar_backup_lista_y_restaura(self):
         from unittest import mock as m
-        from ui_backup import VentanaCargarBackup
+        from ui.backup import VentanaCargarBackup
         ruta = backup.crear()
         nuevo(direccion="Se pierde al restaurar")
         d = VentanaCargarBackup(self.w)
         self.assertEqual(d.t.rowCount(), 1)
         self.assertEqual(d.t.item(0, 1).text(), "Manual")
         d.t.selectRow(0)
-        with m.patch("ui_backup.QMessageBox.question", return_value=self.ui.QMessageBox.Yes), \
-                m.patch("ui_backup.QMessageBox.information"):
+        with m.patch("ui.backup.QMessageBox.question", return_value=self.ui.QMessageBox.Yes), \
+                m.patch("ui.backup.QMessageBox.information"):
             d._cargar_seleccionado()
         self.assertTrue(d.cargado)
         self.assertNotIn("Se pierde al restaurar", [a["direccion"] for a in A.listar()])
@@ -422,7 +422,7 @@ class PruebasPantallas(base.PruebaConDatos):
         self.assertEqual(len(backup.listar()), 1)
 
     def test_aviso_de_vencimientos_arma(self):
-        from ui_inicio import DialogoAvisoVencimientos
+        from ui.inicio import DialogoAvisoVencimientos
         nuevo(direccion="Por vencer", inicio=sumar_meses(mes_actual(), -23), duracion_meses=24)
         filas = A.contratos_por_vencer(90)
         self.assertTrue(filas)

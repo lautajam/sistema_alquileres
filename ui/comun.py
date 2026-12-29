@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""ui_comun.py: piezas de interfaz compartidas por ui.py, ui_maestro.py y ui_mail.py."""
+"""ui.comun.py: piezas de interfaz compartidas por ui.py, ui_maestro.py y ui_mail.py."""
 
 import os
 import unicodedata
@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QDialogButtonBox, QHBoxLayout, QHeaderView, QLabe
                                QPlainTextEdit, QPushButton, QStyle, QStyledItemDelegate, QTabWidget, QTableWidget,
                                QTableWidgetItem, QWidget)
 
-import config
+from nucleo import config
 
 
 # ---------------------------------------------------------------------------

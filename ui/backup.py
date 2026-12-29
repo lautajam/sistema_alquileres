@@ -10,8 +10,8 @@ from datetime import datetime
 
 from PySide6.QtWidgets import QDialog, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QVBoxLayout
 
-import backup
-from ui_comun import botones, celda, tabla
+from dominio import backup
+from ui.comun import botones, celda, tabla
 
 
 class VentanaCargarBackup(QDialog):

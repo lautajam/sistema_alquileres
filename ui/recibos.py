@@ -12,14 +12,14 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel,
                                QLineEdit, QMenu, QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
-import alquileres as A
-import config
-import correo
-from ui_comun import ItemOrden, Poblando, aceptar_cancelar, abrir_archivo, botones, buscador, celda, tabla
-from ui_maestro import pedir_maestro
-from ui_mail import enviar_varios_ui
-from utils import a_float, fmt_fecha, fmt_pesos, mes_actual, periodo_texto, plural
-from ui_base import aviso_sin_internet, qdate_a_periodo, selector_mes
+from dominio import alquileres as A
+from nucleo import config
+from dominio import correo
+from ui.comun import ItemOrden, Poblando, aceptar_cancelar, abrir_archivo, botones, buscador, celda, tabla
+from ui.maestro import pedir_maestro
+from ui.mail import enviar_varios_ui
+from nucleo.utils import a_float, fmt_fecha, fmt_pesos, mes_actual, periodo_texto, plural
+from ui.base import aviso_sin_internet, qdate_a_periodo, selector_mes
 
 
 class DialogoRecibo(QDialog):
@@ -503,7 +503,7 @@ class PestanaRecibos(QWidget):
         self._tildados.discard(r["numero"])
         if r["archivo"] and os.path.isfile(r["archivo"]):
             try:
-                import pdf_generator
+                from dominio import pdf_generator
                 pdf_generator.estampar_anulado(r["archivo"])
             except Exception as e:
                 QMessageBox.warning(self, config.APP_TITULO, f"El recibo quedó anulado, pero no se pudo poner el "

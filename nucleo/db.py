@@ -10,8 +10,8 @@ import logging
 import os
 import sqlite3
 
-import config
-import utils
+from nucleo import config
+from nucleo import utils
 
 logger = logging.getLogger(__name__)
 

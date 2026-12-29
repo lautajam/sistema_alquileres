@@ -10,12 +10,12 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QApplication, QProgressDialog, QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTabWidget, QVBoxLayout, QWidget)
 
-import alquileres as A
-import config
-import correo
-from ui_comun import (BotonesVariables, aceptar_cancelar, botones, celda, cuadro_vista_previa, tabla,
+from dominio import alquileres as A
+from nucleo import config
+from dominio import correo
+from ui.comun import (BotonesVariables, aceptar_cancelar, botones, celda, cuadro_vista_previa, tabla,
                       vista_previa)
-from utils import plural
+from nucleo.utils import plural
 
 
 class DialogoSMTP(QDialog):

@@ -57,8 +57,8 @@ def _logo_falso(destino):
 
 def _indices(hoy):
     """Series inventadas de ICL, CER e IPC (nivel) de los últimos 40 meses. El IPC llega hasta hace 2 meses."""
-    import db
-    from utils import sumar_meses
+    from nucleo import db
+    from nucleo.utils import sumar_meses
     filas = []
     for indice, crec, hasta in (("ICL", 0.0215, 0), ("CER", 0.0230, 0), ("IPC", 0.0245, -2)):
         nivel = 100.0
@@ -70,8 +70,8 @@ def _indices(hoy):
 
 def _aplicar_calculado(alquiler_id, mes):
     """Registra el aumento con el monto que da el índice (como lo haría la persona desde la pestaña Aumentos)."""
-    import alquileres as A
-    import indices
+    from dominio import alquileres as A
+    from dominio import indices
     a = A.obtener(alquiler_id)
     base_mes, base_monto = A.base_vigente(a)
     f, _detalle, _est = indices.factor_con_estimacion(a["indice"], base_mes, mes)
@@ -80,11 +80,11 @@ def _aplicar_calculado(alquiler_id, mes):
 
 def _emitir(a, periodo, fecha_iso, anular=False):
     """Genera y registra el recibo (PDF) de un alquiler en un mes, igual que la pantalla de recibos."""
-    import alquileres as A
-    import config
-    import pdf_generator
-    import recibo
-    from utils import periodo_texto
+    from dominio import alquileres as A
+    from nucleo import config
+    from dominio import pdf_generator
+    from dominio import recibo
+    from nucleo.utils import periodo_texto
     inmo = A.get_inmobiliaria()
     importe = A.monto_en(a, periodo)
     numero = A.siguiente_numero()
@@ -104,12 +104,12 @@ def _emitir(a, periodo, fecha_iso, anular=False):
 
 def generar():
     """Crea los datos de demostración en config.BASE_DIR (que tiene que ser demo_datos/)."""
-    import alquileres as A
-    import config
-    import correo
-    import db
-    import maestro
-    from utils import mes_actual, sumar_meses
+    from dominio import alquileres as A
+    from nucleo import config
+    from dominio import correo
+    from nucleo import db
+    from dominio import maestro
+    from nucleo.utils import mes_actual, sumar_meses
     for carpeta in (config.DATOS_DIR, config.CONFIG_DIR, config.RECIBOS_DIR, config.BACKUPS_DIR):
         os.makedirs(carpeta, exist_ok=True)
     db.iniciar()
@@ -192,8 +192,8 @@ def main():
         shutil.rmtree(DEMO_DIR)
     os.environ["SISTEMA_ALQUILERES_DIR"] = DEMO_DIR        # antes de importar config: así no toca los datos reales
     sys.path.insert(0, RAIZ)
-    import pdf_generator  # noqa: F401  (antes que PySide6)
-    import config
+    from dominio import pdf_generator  # noqa: F401  (antes que PySide6)
+    from nucleo import config
     config.APP_TITULO += " — DEMO (datos inventados)"
     if not os.path.isfile(config.RUTA_DB):
         print("Generando los datos de demostración (unos segundos)...")

@@ -10,12 +10,12 @@ from PySide6.QtCore import QThread, Qt, Signal
 from PySide6.QtWidgets import (QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
                                QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
-import config
-import indices
-from ui_comun import aceptar_cancelar, botones, celda, tabla
-from ui_maestro import pedir_maestro
-from utils import a_float, fmt_decimal, periodo_texto, sumar_meses
-from ui_base import aviso_sin_internet, qdate_a_periodo, selector_mes
+from nucleo import config
+from dominio import indices
+from ui.comun import aceptar_cancelar, botones, celda, tabla
+from ui.maestro import pedir_maestro
+from nucleo.utils import a_float, fmt_decimal, periodo_texto, sumar_meses
+from ui.base import aviso_sin_internet, qdate_a_periodo, selector_mes
 
 
 logger = logging.getLogger(__name__)

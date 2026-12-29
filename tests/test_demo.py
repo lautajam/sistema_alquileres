@@ -3,12 +3,12 @@ import os
 import unittest
 
 import base
-import alquileres as A
-import config
-import db
+from dominio import alquileres as A
+from nucleo import config
+from nucleo import db
 import demo
-import maestro
-from utils import mes_actual
+from dominio import maestro
+from nucleo.utils import mes_actual
 
 
 class PruebasDemo(base.PruebaConDatos):
@@ -34,7 +34,7 @@ class PruebasDemo(base.PruebaConDatos):
         self.assertEqual(A.get_preferencia("indices_mes"), hoy)                        # no baja índices reales al abrir
 
     def test_los_mails_son_ficticios(self):
-        import correo
+        from dominio import correo
         demo.generar()
         direcciones = [d for a in A.listar(False) for d in correo.direcciones_de(a["id"])]
         self.assertTrue(direcciones)

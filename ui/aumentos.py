@@ -9,13 +9,13 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QComboBox, QDialog, QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMenu,
                                QMessageBox, QPushButton, QTableWidget, QVBoxLayout, QWidget)
 
-import alquileres as A
-import config
-from ui_comun import Poblando, aceptar_cancelar, botones, celda, tabla
-from ui_maestro import pedir_maestro
-from utils import (PASOS_REDONDEO, a_float, fmt_decimal, fmt_pesos, mes_actual, periodo_texto, plural, redondear,
+from dominio import alquileres as A
+from nucleo import config
+from ui.comun import Poblando, aceptar_cancelar, botones, celda, tabla
+from ui.maestro import pedir_maestro
+from nucleo.utils import (PASOS_REDONDEO, a_float, fmt_decimal, fmt_pesos, mes_actual, periodo_texto, plural, redondear,
                    sumar_meses)
-from ui_base import aviso_sin_internet, qdate_a_periodo, selector_mes
+from ui.base import aviso_sin_internet, qdate_a_periodo, selector_mes
 
 
 class DialogoAumento(QDialog):

@@ -12,11 +12,11 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox
 
-import alquileres as A
-import config
-from ui_comun import aceptar_cancelar, botones, textos_con_selector
-from ui_base import aviso_sin_internet
-from utils import guardar_logo
+from dominio import alquileres as A
+from nucleo import config
+from ui.comun import aceptar_cancelar, botones, textos_con_selector
+from ui.base import aviso_sin_internet
+from nucleo.utils import guardar_logo
 
 
 logger = logging.getLogger(__name__)

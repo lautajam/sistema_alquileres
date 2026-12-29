@@ -3,11 +3,11 @@ import os
 import unittest
 
 import base
-import alquileres as A
-import config
-import db
-import indices
-from utils import mes_actual, sumar_meses
+from dominio import alquileres as A
+from nucleo import config
+from nucleo import db
+from dominio import indices
+from nucleo.utils import mes_actual, sumar_meses
 
 
 def nuevo(**kw):

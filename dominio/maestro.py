@@ -18,7 +18,7 @@ import re
 import unicodedata
 from hashlib import pbkdf2_hmac
 
-import db
+from nucleo import db
 
 logger = logging.getLogger(__name__)
 

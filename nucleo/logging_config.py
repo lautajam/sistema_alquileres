@@ -13,7 +13,7 @@ import logging
 import logging.handlers
 import os
 
-import config
+from nucleo import config
 
 LOG_DIR = os.path.join(config.DATOS_DIR, "logs")
 LOG_FILE = os.path.join(LOG_DIR, "app.log")

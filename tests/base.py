@@ -12,9 +12,9 @@ if RAIZ not in sys.path:
     sys.path.insert(0, RAIZ)
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-import pdf_generator  # noqa: E402,F401  (xhtml2pdf antes que PySide6, ver main.py)
-import config  # noqa: E402
-import db  # noqa: E402
+from dominio import pdf_generator  # noqa: E402,F401  (xhtml2pdf antes que PySide6, ver main.py)
+from nucleo import config  # noqa: E402
+from nucleo import db  # noqa: E402
 
 _RUTAS = ("BASE_DIR", "DATOS_DIR", "CONFIG_DIR", "RECIBOS_DIR", "BACKUPS_DIR", "RUTA_DB", "PLANILLA_XLSX", "LOGO_PNG")
 

@@ -7,9 +7,9 @@ Pestaña Inicio (resumen del mes) y el aviso de contratos por vencer.
 
 from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
-import alquileres as A
-from ui_comun import botones, celda, tabla
-from utils import fmt_pesos, mes_actual, periodo_texto, plural
+from dominio import alquileres as A
+from ui.comun import botones, celda, tabla
+from nucleo.utils import fmt_pesos, mes_actual, periodo_texto, plural
 
 _ESTILO_TARJETA = ("#tarjeta { background-color: #20242d; border: 1px solid #2b2f3a; border-radius: 10px; }"
                    "#tarjeta QLabel { background: transparent; }")

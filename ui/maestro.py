@@ -14,9 +14,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
                                QVBoxLayout)
 
-import config
-import maestro
-from ui_comun import aceptar_cancelar
+from nucleo import config
+from dominio import maestro
+from ui.comun import aceptar_cancelar
 
 
 def _campo_password():
