@@ -15,6 +15,7 @@ Marcadores de la plantilla:
 La firma y las casillas de servicios (AYSA, Edesur, etc.) se completan a mano: no llevan marcadores.
 """
 
+import html
 from datetime import date
 
 import re
@@ -96,16 +97,63 @@ def fecha_linea(localidad, fecha):
     return f"{localidad}, {f}" if localidad else f
 
 
+SERVICIOS_STANDARD = ("AYSA", "EDESUR", "METROGAS", "MUNICIPAL", "ABL")
+
+
+def bloque_servicios(servicios, texto_particular=""):
+    """
+    HTML del recuadro de servicios del recibo: una fila por servicio (con la raya del día y el casillero, para
+    completar a mano). Sin servicios, lo reemplaza el texto particular del alquiler (si tiene); sin ninguno de
+    los dos, no se imprime nada.
+    """
+    if servicios:
+        filas = "".join(
+            f'<tr><td class="s-nombre">{html.escape(n)}</td><td class="s-dia">&nbsp;</td><td class="s-check">&nbsp;</td></tr>'
+            for n in servicios)
+        return ('<p class="serv-titulo">Servicios (completar a mano)</p>'
+                '<table class="servicios" cellpadding="0" cellspacing="0">'
+                '<tr><th class="s-nombre">Servicio</th><th class="s-dia">Vence el d&iacute;a</th>'
+                '<th class="s-check">Pagado</th></tr>' + filas + '</table>')
+    if (texto_particular or "").strip():
+        return '<p class="serv-titulo">Servicios</p><p class="texto-serv">' + _texto_html(texto_particular) + '</p>'
+    return ""
+
+
+def _texto_html(texto):
+    return html.escape(texto.strip(), quote=False).replace("\r", "").replace("\n", "<br/>")
+
+
+def texto_del_recibo(texto, variables):
+    """Reemplaza las {variables} del texto; si el texto tiene llaves que no son variables, queda tal cual."""
+    try:
+        return (texto or "").format(**variables)
+    except (KeyError, IndexError, ValueError):
+        return texto or ""
+
+
 def armar_datos(*, numero, fecha, inmobiliaria, alquiler=None, periodo_texto="", importe=None,
                 recibi_de="", con_datos_inmobiliaria=True):
     """
-    Datos del recibo. Sin 'alquiler' ni 'importe' se arma un recibo en blanco. Con
-    con_datos_inmobiliaria=False se quitan el logo, el nombre, el teléfono y el email de la
+    Datos del recibo. Sin 'alquiler' ni 'importe' se arma un recibo en blanco (con los servicios estándar para
+    completar a mano). Con con_datos_inmobiliaria=False se quitan el logo, el nombre, el teléfono y el email de la
     inmobiliaria: queda un recibo común.
+
+    Por alquiler: los servicios que tiene (o su texto particular si no tiene ninguno) y su texto del recibo; si no
+    tiene texto propio se usa el texto genérico de la inmobiliaria (clave 'texto_generico').
     """
     a = alquiler or {}
     inmo = inmobiliaria if con_datos_inmobiliaria else {}
     hay_importe = importe not in (None, "")
+    if alquiler is None:
+        servicios, particular, texto = list(SERVICIOS_STANDARD), "", ""
+    else:
+        servicios = [x for x in (a.get("servicios") or "").split(";") if x.strip()] + \
+                    [x.strip().upper() for x in (a.get("servicios_extra") or "").split(",") if x.strip()]
+        particular = a.get("texto_servicios", "")
+        variables = {"direccion": a.get("direccion", ""), "inquilino": a.get("inquilino", ""),
+                     "propietario": a.get("propietario", ""), "periodo": periodo_texto.title(),
+                     "importe": formato_importe(importe) if hay_importe else ""}
+        texto = texto_del_recibo(a.get("texto_recibo") or inmobiliaria.get("texto_generico", ""), variables)
     return {
         "INMOBILIARIA_NOMBRE": inmo.get("nombre", ""),
         "INMOBILIARIA_SUBTITULO": inmo.get("subtitulo", ""),
@@ -120,5 +168,7 @@ def armar_datos(*, numero, fecha, inmobiliaria, alquiler=None, periodo_texto="",
         "RECIBI_DE": recibi_de or a.get("inquilino", ""),
         "IMPORTE": formato_importe(importe) if hay_importe else "",
         "IMPORTE_LETRAS": importe_en_letras(importe) if hay_importe else "",
+        "SERVICIOS": bloque_servicios(servicios, particular),
+        "TEXTO_RECIBO": ('<p class="texto-recibo">' + _texto_html(texto) + '</p>') if texto.strip() else "",
         "CON_LOGO": con_datos_inmobiliaria,
     }

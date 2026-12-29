@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 
 import db
-from utils import mes_actual, sumar_meses
+from utils import diferencia_meses, mes_actual, sumar_meses
 
 logger = logging.getLogger(__name__)
 
@@ -185,3 +185,59 @@ def factor(indice, mes_base, mes_aumento):
     if faltan:
         return None, "falta: " + ", ".join(faltan)
     return v_nuevo / v_base, f"{indice} {m_nuevo} / {indice} {m_base}"
+
+
+# Meses hacia adelante que se estiman como máximo (el IPC se publica con 1-2 meses de demora).
+MAX_MESES_ESTIMADOS = 3
+
+
+def _ultima_variacion_ipc():
+    """(último mes publicado, su variación mensual en %) o (None, None) si no hay dos meses seguidos."""
+    v = valores("IPC")
+    if len(v) < 2:
+        return None, None
+    (m0, v0, _), (m1, v1, _) = v[-2], v[-1]
+    if sumar_meses(m0, 1) != m1:
+        return None, None
+    return m1, (v1 / v0 - 1) * 100
+
+
+def estimados_ipc():
+    """
+    [(mes, valor estimado, % mensual supuesto)] del IPC de los meses que ya corrieron y todavía no se publicaron
+    (hasta el mes actual), con el mismo método que factor_con_estimacion. No se guardan en la base.
+    """
+    ultimo, variacion = _ultima_variacion_ipc()
+    if ultimo is None:
+        return []
+    nivel, mes, salida = _valor("IPC", ultimo), ultimo, []
+    while sumar_meses(mes, 1) <= mes_actual() and len(salida) < MAX_MESES_ESTIMADOS:
+        mes = sumar_meses(mes, 1)
+        nivel *= 1 + variacion / 100
+        salida.append((mes, nivel, variacion))
+    return salida
+
+
+def factor_con_estimacion(indice, mes_base, mes_aumento):
+    """
+    Igual que factor(), pero si es el IPC y todavía no se publicó algún mes necesario, lo estima.
+    Devuelve (factor, detalle, estimado). Método (elegido probando 8 alternativas contra los datos reales del INDEC de los últimos 12/24/36 meses):
+    cada mes sin publicar se supone con la misma inflación mensual que el último mes publicado. En los últimos
+    12 meses ese método se equivocó 0,31 puntos por mes en promedio y sin sesgo; el promedio del año, 0,47; la
+    expectativa REM del BCRA, 0,75 y siempre por debajo. No se guarda en la base: solo se calcula al mostrar.
+    """
+    f, detalle = factor(indice, mes_base, mes_aumento)
+    if f is not None or indice != "IPC":
+        return f, detalle, False
+    ultimo, variacion = _ultima_variacion_ipc()
+    if ultimo is None:
+        return None, detalle, False
+    desfase = INDICES[indice]["desfase"]
+    m_nuevo, m_base = sumar_meses(mes_aumento, -desfase), sumar_meses(mes_base, -desfase)
+    v_base = _valor(indice, m_base)
+    if v_base is None or m_nuevo <= ultimo or diferencia_meses(ultimo, m_nuevo) > MAX_MESES_ESTIMADOS:
+        return None, detalle, False
+    nivel = _valor(indice, ultimo) * (1 + variacion / 100) ** diferencia_meses(ultimo, m_nuevo)
+    return (nivel / v_base,
+            f"ESTIMADO: IPC {m_nuevo} sin publicar; se supone {variacion:.2f} % por mes (el del último mes publicado, {ultimo})",
+            True)

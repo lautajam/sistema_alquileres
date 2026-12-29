@@ -77,6 +77,9 @@ th.s-nombre { width: 40%; }
 th.s-dia { width: 35%; }
 th.s-check { width: 25%; }
 
+p.texto-serv { font-family: opensans; font-size: 10pt; line-height: 13pt; margin-top: 3pt; margin-left: 2pt; }
+p.texto-recibo { font-family: opensans; font-size: 9.5pt; line-height: 12.5pt; margin-top: 8pt; margin-left: 2pt; }
+
 p.nota { font-family: opensans; font-size: 9.5pt; line-height: 13pt; margin-top: 10pt; margin-left: 2pt; }
 
 /* Firma (a mano) y pie */

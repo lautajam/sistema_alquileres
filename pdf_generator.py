@@ -53,7 +53,7 @@ def _link_callback(uri, rel):
 
 
 # Marcadores que ya traen HTML (el resto de los datos se escapa antes de insertarse)
-CLAVES_HTML = {"LOGO"}
+CLAVES_HTML = {"LOGO", "SERVICIOS", "TEXTO_RECIBO"}
 
 _FUENTES_REGISTRADAS = False
 

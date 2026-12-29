@@ -26,7 +26,18 @@ CREATE TABLE IF NOT EXISTS alquileres (
     indice TEXT NOT NULL,              -- ICL, IPC, CASAPROPIA, CAC, CER, IS, IPIM, UVA
     duracion_meses INTEGER NOT NULL DEFAULT 0,   -- 0 = sin dato
     activo INTEGER NOT NULL DEFAULT 1,
-    notas TEXT NOT NULL DEFAULT ''
+    notas TEXT NOT NULL DEFAULT '',
+    servicios TEXT NOT NULL DEFAULT '',          -- servicios que lleva el recibo, separados por ';'
+    servicios_extra TEXT NOT NULL DEFAULT '',    -- otros servicios (texto libre, separados por coma)
+    texto_servicios TEXT NOT NULL DEFAULT '',    -- texto particular que reemplaza a los servicios si no tiene ninguno
+    texto_recibo TEXT NOT NULL DEFAULT ''        -- texto del recibo de este alquiler (si está vacío, el genérico)
+);
+-- Recibo hecho de un alquiler en un mes (tilde). Se marca solo al generar el recibo y se puede cambiar a mano.
+CREATE TABLE IF NOT EXISTS recibo_tildes (
+    alquiler_id INTEGER NOT NULL REFERENCES alquileres(id) ON DELETE CASCADE,
+    periodo TEXT NOT NULL,
+    tildado INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (alquiler_id, periodo)
 );
 -- Cada aumento aplicado: el monto que rige desde 'mes'. El siguiente aumento se calcula
 -- siempre desde el último de esta tabla (o desde el inicio si no hay ninguno).
@@ -60,6 +71,22 @@ CREATE TABLE IF NOT EXISTS inmobiliaria (
 CREATE TABLE IF NOT EXISTS maestro (
     sal_password TEXT, hash_password TEXT, pregunta TEXT, sal_respuesta TEXT, hash_respuesta TEXT
 );
+
+CREATE TABLE IF NOT EXISTS emails_alquiler (
+    alquiler_id INTEGER PRIMARY KEY REFERENCES alquileres(id) ON DELETE CASCADE,
+    inquilino1 TEXT NOT NULL DEFAULT '', inquilino2 TEXT NOT NULL DEFAULT '',
+    propietario1 TEXT NOT NULL DEFAULT '', propietario2 TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS smtp (
+    servidor TEXT, puerto TEXT, usuario TEXT, password TEXT, tls TEXT      -- password cifrada (secreto.py)
+);
+CREATE TABLE IF NOT EXISTS mail_plantilla (asunto TEXT NOT NULL DEFAULT '', cuerpo TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS mail_copia (email TEXT NOT NULL DEFAULT '', activa INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS mails_enviados (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fecha TEXT, numero_recibo TEXT, alquiler TEXT, destinatario TEXT, resultado TEXT, detalle TEXT
+);
+
 """
 
 
@@ -71,10 +98,30 @@ def abrir():
     return con
 
 
+_SERVICIOS_ORIGINALES = "AYSA;EDESUR;METROGAS;MUNICIPAL;ABL"
+
+
+def _migrar(con):
+    """Agrega a una base vieja las columnas nuevas, sin perder datos."""
+    cols = {r[1] for r in con.execute("PRAGMA table_info(alquileres)")}
+    for nombre in ("servicios", "servicios_extra", "texto_servicios", "texto_recibo"):
+        if nombre not in cols:
+            con.execute(f"ALTER TABLE alquileres ADD COLUMN {nombre} TEXT NOT NULL DEFAULT ''")
+            if nombre == "servicios":      # los alquileres que ya existían llevaban todos los servicios en el recibo
+                con.execute("UPDATE alquileres SET servicios=?", (_SERVICIOS_ORIGINALES,))
+    # el TC ya no es un servicio del recibo
+    con.execute("UPDATE alquileres SET servicios=REPLACE(REPLACE(servicios, ';TC', ''), 'TC;', '') WHERE servicios LIKE '%TC%'")
+    # los recibos ya emitidos figuran como hechos
+    con.execute("INSERT OR IGNORE INTO recibo_tildes (alquiler_id, periodo, tildado) "
+                "SELECT alquiler_id, periodo, 1 FROM recibos WHERE alquiler_id IN (SELECT id FROM alquileres) "
+                "AND periodo != ''")
+
+
 def iniciar():
     con = abrir()
     try:
         con.executescript(ESQUEMA)
+        _migrar(con)
         con.commit()
     finally:
         con.close()

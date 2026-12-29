@@ -57,23 +57,13 @@
     <p class="importe">Importe abonado: $<span class="dato">{{IMPORTE}}</span>.-</p>
     <p class="letras">(Pesos <span class="dato">{{IMPORTE_LETRAS}}</span>)</p>
 
-    <!-- Servicios: dia de vencimiento y casillero, a mano -->
-    <p class="serv-titulo">Servicios (completar a mano)</p>
-    <table class="servicios" cellpadding="0" cellspacing="0">
-        <tr>
-            <th class="s-nombre">Servicio</th>
-            <th class="s-dia">Vence el d&iacute;a</th>
-            <th class="s-check">Pagado</th>
-        </tr>
-        <tr><td class="s-nombre">AYSA</td><td class="s-dia">&nbsp;</td><td class="s-check">&nbsp;</td></tr>
-        <tr><td class="s-nombre">EDESUR</td><td class="s-dia">&nbsp;</td><td class="s-check">&nbsp;</td></tr>
-        <tr><td class="s-nombre">METROGAS</td><td class="s-dia">&nbsp;</td><td class="s-check">&nbsp;</td></tr>
-        <tr><td class="s-nombre">MUNICIPAL</td><td class="s-dia">&nbsp;</td><td class="s-check">&nbsp;</td></tr>
-        <tr><td class="s-nombre">ABL</td><td class="s-dia">&nbsp;</td><td class="s-check">&nbsp;</td></tr>
-        <tr><td class="s-nombre">TC</td><td class="s-dia">&nbsp;</td><td class="s-check">&nbsp;</td></tr>
-    </table>
+    <!-- Servicios del alquiler (o su texto particular): dia de vencimiento y casillero, a mano -->
+    {{SERVICIOS}}
 
     <p class="nota">Este recibo debe ser acompa&ntilde;ado del comprobante de pago o transferencia.-</p>
+
+    <!-- Texto del recibo: el propio del alquiler o el generico de la inmobiliaria -->
+    {{TEXTO_RECIBO}}
 
     <!-- Firma a mano: solo la linea -->
     <table class="firma" cellpadding="0" cellspacing="0"><tr>

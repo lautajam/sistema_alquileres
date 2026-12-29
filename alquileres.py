@@ -36,12 +36,16 @@ def _validar(d):
         raise ValueError("Elegí un índice de actualización.")
 
 
+SERVICIOS_STANDARD = ("AYSA", "EDESUR", "METROGAS", "MUNICIPAL", "ABL")
+
 _CAMPOS = ("direccion", "inquilino", "propietario", "inicio", "monto_inicial", "periodo_meses", "indice",
-           "duracion_meses", "notas")
+           "duracion_meses", "notas", "servicios", "servicios_extra", "texto_servicios", "texto_recibo")
 
 
 def crear(**d):
     d.setdefault("propietario", ""); d.setdefault("duracion_meses", 0); d.setdefault("notas", "")
+    d.setdefault("servicios", ";".join(SERVICIOS_STANDARD)); d.setdefault("servicios_extra", "")
+    d.setdefault("texto_servicios", ""); d.setdefault("texto_recibo", "")
     _validar(d)
     return db.ejecutar(
         f"INSERT INTO alquileres ({', '.join(_CAMPOS)}) VALUES ({', '.join('?' * len(_CAMPOS))})",
@@ -77,6 +81,13 @@ def monto_en(a, mes):
     return monto
 
 
+def monto_conocido(a, mes):
+    """Monto que rige en 'mes' o None si todavía no se sabe (desde el próximo aumento sin aplicar en adelante)."""
+    if mes >= proximo_aumento(a):
+        return None
+    return monto_en(a, mes)
+
+
 def proximo_aumento(a):
     """Mes ('AAAA-MM') del próximo aumento de este contrato."""
     base_mes, _ = base_vigente(a)
@@ -96,10 +107,10 @@ def aumentos_del_mes(mes):
             continue
         # Se calcula al mes en que corresponde el aumento, no al mes consultado: si hay atraso, el
         # monto sugerido sigue siendo el del mes de aumento.
-        f, detalle = indices.factor(a["indice"], base_mes, mes_aumento)
+        f, detalle, estimado = indices.factor_con_estimacion(a["indice"], base_mes, mes_aumento)
         filas.append({
             "alquiler": a, "mes_aumento": mes_aumento, "atrasado": mes_aumento < mes,
-            "base_mes": base_mes, "monto_actual": base_monto, "factor": f, "detalle": detalle,
+            "base_mes": base_mes, "monto_actual": base_monto, "factor": f, "detalle": detalle, "estimado": estimado,
             "monto_nuevo": round(base_monto * f, 2) if f else None,
         })
     return sorted(filas, key=lambda x: (x["mes_aumento"], x["alquiler"]["direccion"]))
@@ -131,7 +142,34 @@ def siguiente_numero():
     return (f[0]["n"] or 0) + 1
 
 
+def servicios_de(a):
+    """Lista de servicios del alquiler: los tildados de la lista estándar más los extra."""
+    marcados = [x for x in (a.get("servicios") or "").split(";") if x.strip()]
+    extra = [x.strip().upper() for x in (a.get("servicios_extra") or "").split(",") if x.strip()]
+    return marcados + extra
+
+
+# --- recibos hechos (tildes) ---
+
+def tildes_del_periodo(periodo):
+    """{alquiler_id: True/False} de los alquileres con un tilde registrado en ese mes."""
+    return {f["alquiler_id"]: bool(f["tildado"]) for f in
+            db.consultar("SELECT alquiler_id, tildado FROM recibo_tildes WHERE periodo=?", (periodo,))}
+
+
+def periodos_tildados(alquiler_id):
+    return {f["periodo"] for f in db.consultar(
+        "SELECT periodo FROM recibo_tildes WHERE alquiler_id=? AND tildado=1", (alquiler_id,))}
+
+
+def set_tilde(alquiler_id, periodo, tildado):
+    db.ejecutar("INSERT OR REPLACE INTO recibo_tildes (alquiler_id, periodo, tildado) VALUES (?,?,?)",
+                (alquiler_id, periodo, 1 if tildado else 0))
+
+
 def registrar_recibo(numero, alquiler_id, fecha, periodo, inquilino, direccion, importe, archivo):
+    if alquiler_id and periodo:
+        set_tilde(alquiler_id, periodo, True)            # al generar el recibo, el mes queda tildado
     db.ejecutar("INSERT INTO recibos (numero, alquiler_id, fecha, periodo, inquilino, direccion, importe, archivo)"
                 " VALUES (?,?,?,?,?,?,?,?)", (numero, alquiler_id, fecha, periodo, inquilino, direccion, importe, archivo))
 
@@ -148,7 +186,7 @@ def recibos_del_periodo(periodo):
 
 # --- datos de la inmobiliaria ---
 
-CAMPOS_INMOBILIARIA = ("nombre", "subtitulo", "localidad", "direccion", "telefono", "email")
+CAMPOS_INMOBILIARIA = ("nombre", "subtitulo", "localidad", "direccion", "telefono", "email", "texto_generico")
 
 
 def get_inmobiliaria():
