@@ -25,6 +25,7 @@ from datetime import datetime
 from email.message import EmailMessage
 
 import config
+import alquileres
 import db
 import secreto
 from utils import fmt_pesos, periodo_texto
@@ -202,6 +203,26 @@ def set_plantilla(asunto, cuerpo):
         db.ejecutar("INSERT INTO mail_plantilla (asunto, cuerpo) VALUES (?,?)", (asunto, cuerpo))
 
 
+# Mensajes especiales: se usan en lugar del mensaje común en esos meses del contrato (vacío = el común).
+MENSAJES_ESPECIALES = (("aumento", "Aumento"), ("primer_aumento", "Primer aumento"), ("ultimo_mes", "Último mes"))
+
+
+def get_mensajes_especiales():
+    """{tipo: (asunto, cuerpo)}; '' en lo que no se cargó (se usa el común)."""
+    return {t: (alquileres.get_preferencia("mail_asunto_" + t), alquileres.get_preferencia("mail_" + t))
+            for t, _ in MENSAJES_ESPECIALES}
+
+
+def set_mensajes_especiales(textos):
+    """textos: {tipo: (asunto, cuerpo)}"""
+    for t, _ in MENSAJES_ESPECIALES:
+        asunto, cuerpo = ((x or "").strip() for x in textos.get(t, ("", "")))
+        _validar_texto(asunto)
+        _validar_texto(cuerpo)
+        alquileres.set_preferencia("mail_asunto_" + t, asunto)
+        alquileres.set_preferencia("mail_" + t, cuerpo)
+
+
 def construir_mensaje(recibo, alquiler=None):
     """(asunto, cuerpo) para un renglón de la tabla recibos, con el texto configurado."""
     alquiler = alquiler or {}
@@ -214,6 +235,10 @@ def construir_mensaje(recibo, alquiler=None):
         "numero": recibo["numero"],
     }
     asunto, cuerpo = get_plantilla()
+    if alquiler.get("inicio") and recibo.get("periodo"):
+        tipo = alquileres.tipo_de_mes(alquiler, recibo["periodo"])
+        esp_asunto, esp_cuerpo = get_mensajes_especiales().get(tipo, ("", ""))
+        asunto, cuerpo = esp_asunto or asunto, esp_cuerpo or cuerpo
     return asunto.format(**variables), cuerpo.format(**variables)
 
 

@@ -39,13 +39,16 @@ def _validar(d):
 SERVICIOS_STANDARD = ("AYSA", "EDESUR", "METROGAS", "MUNICIPAL", "ABL")
 
 _CAMPOS = ("direccion", "inquilino", "propietario", "inicio", "monto_inicial", "periodo_meses", "indice",
-           "duracion_meses", "notas", "servicios", "servicios_extra", "texto_servicios", "texto_recibo")
+           "duracion_meses", "notas", "servicios", "servicios_extra", "texto_servicios", "texto_recibo", "texto_aumento",
+           "texto_primer_aumento", "texto_ultimo_mes")
 
 
 def crear(**d):
     d.setdefault("propietario", ""); d.setdefault("duracion_meses", 0); d.setdefault("notas", "")
     d.setdefault("servicios", ";".join(SERVICIOS_STANDARD)); d.setdefault("servicios_extra", "")
-    d.setdefault("texto_servicios", ""); d.setdefault("texto_recibo", "")
+    d.setdefault("texto_servicios", "")
+    for c in ("texto_recibo", "texto_aumento", "texto_primer_aumento", "texto_ultimo_mes"):
+        d.setdefault(c, "")
     _validar(d)
     return db.ejecutar(
         f"INSERT INTO alquileres ({', '.join(_CAMPOS)}) VALUES ({', '.join('?' * len(_CAMPOS))})",
@@ -186,7 +189,39 @@ def recibos_del_periodo(periodo):
 
 # --- datos de la inmobiliaria ---
 
-CAMPOS_INMOBILIARIA = ("nombre", "subtitulo", "localidad", "direccion", "telefono", "email", "texto_generico")
+CAMPOS_INMOBILIARIA = ("nombre", "subtitulo", "localidad", "direccion", "telefono", "email", "texto_generico",
+                       "texto_aumento", "texto_primer_aumento", "texto_ultimo_mes")
+
+# Textos del recibo: (tipo, título, columna del alquiler, clave de la inmobiliaria)
+TEXTOS_RECIBO = (("generico", "Común", "texto_recibo", "texto_generico"),
+                 ("aumento", "Aumento", "texto_aumento", "texto_aumento"),
+                 ("primer_aumento", "Primer aumento", "texto_primer_aumento", "texto_primer_aumento"),
+                 ("ultimo_mes", "Último mes", "texto_ultimo_mes", "texto_ultimo_mes"))
+
+
+def tipo_de_mes(a, periodo):
+    """'ultimo_mes', 'primer_aumento', 'aumento' o None según lo que pasa en ese mes del contrato."""
+    if periodo == vence_contrato(a):
+        return "ultimo_mes"
+    if periodo == sumar_meses(a["inicio"], a["periodo_meses"]):
+        return "primer_aumento"
+    if periodo > a["inicio"] and (diferencia_meses(a["inicio"], periodo) % a["periodo_meses"] == 0
+                                  or periodo in {x["mes"] for x in ajustes(a["id"])}):
+        return "aumento"
+    return None
+
+
+def texto_del_mes(a, periodo, inmo):
+    """
+    Texto que lleva el recibo de ese mes: el del tipo de mes (el del alquiler y, si no tiene, el de la
+    inmobiliaria); si no hay, el texto común (también primero el del alquiler). '' si no hay ninguno.
+    """
+    for tipo in [t for t in (tipo_de_mes(a, periodo), "generico") if t]:
+        _t, _titulo, col, clave = next(x for x in TEXTOS_RECIBO if x[0] == tipo)
+        for texto in (a.get(col), inmo.get(clave)):
+            if (texto or "").strip():
+                return texto
+    return ""
 
 
 def get_inmobiliaria():

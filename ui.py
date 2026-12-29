@@ -28,11 +28,11 @@ import planilla
 import recibo
 import correo
 import estilo
-from ui_comun import aceptar_cancelar, abrir_archivo, botones, celda, tabla
-from ui_mail import (DialogoCopiaMail, DialogoPlantillaMail, DialogoSMTP, VentanaRegistroEnvios,
+from ui_comun import aceptar_cancelar, abrir_archivo, botones, celda, tabla, textos_con_selector
+from ui_mail import (DialogoPlantillaMail, DialogoSMTP, VentanaRegistroEnvios,
                      enviar_recibo_ui, enviar_varios_ui)
 from ui_maestro import VentanaControlMaestro, pedir_maestro
-from utils import PASOS_REDONDEO, a_float, fmt_pesos, mes_actual, periodo_texto, redondear
+from utils import PASOS_REDONDEO, a_float, fmt_pesos, mes_actual, periodo_texto, redondear, sumar_meses
 
 logger = logging.getLogger(__name__)
 
@@ -49,11 +49,52 @@ def periodo_a_qdate(periodo):
     return QDate(int(periodo[:4]), int(periodo[5:7]), 1)
 
 
-def selector_mes(periodo=None):
-    w = QDateEdit(periodo_a_qdate(periodo or mes_actual()))
-    w.setDisplayFormat("MM/yyyy")
-    w.setCalendarPopup(True)
-    return w
+class SelectorMes(QWidget):
+    """Mes y año en dos listas desplegables (sin calendario de días ni flechitas). Misma interfaz que un QDateEdit."""
+    dateChanged = Signal(QDate)
+
+    def __init__(self, periodo, maximo=None):
+        super().__init__()
+        self.maximo = maximo                       # último mes ("AAAA-MM") que se puede elegir
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.mes = QComboBox()
+        for n, nombre in enumerate(config.MESES_ES, start=1):
+            self.mes.addItem(nombre.title(), n)
+        self.anio = QComboBox()
+        q = periodo_a_qdate(periodo)
+        hoy = date.today().year
+        tope = int(maximo[:4]) if maximo else max(hoy + 3, q.year())
+        for y in range(tope, min(hoy - 15, q.year()) - 1, -1):
+            self.anio.addItem(str(y), y)
+        lay.addWidget(self.mes, 3)
+        lay.addWidget(self.anio, 2)
+        self.setDate(q)
+        self.mes.currentIndexChanged.connect(self._cambio)
+        self.anio.currentIndexChanged.connect(self._cambio)
+
+    def _cambio(self, *_):
+        if self.maximo and qdate_a_periodo(self.date()) > self.maximo:       # no se puede pasar del tope
+            self.setDate(periodo_a_qdate(self.maximo))
+            return
+        self.dateChanged.emit(self.date())
+
+    def date(self):
+        return QDate(self.anio.currentData(), self.mes.currentData(), 1)
+
+    def setDate(self, q):
+        self.mes.blockSignals(True); self.anio.blockSignals(True)
+        self.mes.setCurrentIndex(q.month() - 1)
+        i = self.anio.findData(q.year())
+        if i < 0:
+            self.anio.addItem(str(q.year()), q.year()); i = self.anio.count() - 1
+        self.anio.setCurrentIndex(i)
+        self.mes.blockSignals(False); self.anio.blockSignals(False)
+        self.dateChanged.emit(self.date())
+
+
+def selector_mes(periodo=None, maximo=None):
+    return SelectorMes(periodo or mes_actual(), maximo)
 
 
 # Estado de la última actualización de índices: si falló (sin internet), todas las ventanas muestran un aviso rojo.
@@ -152,6 +193,10 @@ class DialogoAlquiler(QDialog):
         self.texto_serv = QLineEdit(a.get("texto_servicios", ""))
         self.texto_serv.setPlaceholderText("Ej: Los servicios están a nombre del propietario")
         fr.addRow("Texto si no tiene servicios:", self.texto_serv)
+        fr.addRow(QLabel("Textos del recibo de este alquiler (vacío = se usa el de la inmobiliaria, Archivo → Textos del recibo):"))
+        self.textos = textos_con_selector(fr, "Texto de:", [(col, titulo, a.get(col, ""))
+                                                            for _t, titulo, col, _c in A.TEXTOS_RECIBO], 80)
+        fr.addRow(QLabel("Podés usar: {direccion} {inquilino} {propietario} {periodo} {importe}"))
         pestanas.addTab(r, "Recibo")
 
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -171,7 +216,8 @@ class DialogoAlquiler(QDialog):
                  monto_inicial=monto, periodo_meses=self.periodo.value(), indice=self.indice.currentText(),
                  duracion_meses=self.duracion.value(), notas=self.notas.text().strip(),
                  servicios=";".join(n for n, w in self.serv.items() if w.isChecked()),
-                 servicios_extra=self.serv_extra.text().strip(), texto_servicios=self.texto_serv.text().strip())
+                 servicios_extra=self.serv_extra.text().strip(), texto_servicios=self.texto_serv.text().strip(),
+                 **{col: w.toPlainText().strip() for col, w in self.textos.items()})
         try:
             A._validar(d)
         except ValueError as e:
@@ -334,6 +380,27 @@ class DialogoInmobiliaria(QDialog):
 
     def _ok(self):
         A.save_inmobiliaria({c: w.text() for c, w in self.campos.items()})
+        self.accept()
+
+
+class DialogoTextosRecibo(QDialog):
+    """Textos que lleva el recibo según el mes. Cada alquiler puede tener los suyos (al editarlo)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Textos del recibo")
+        self.setMinimumWidth(520)
+        d = A.get_inmobiliaria()
+        f = QFormLayout(self)
+        f.addRow(QLabel("Se imprimen en el recibo según el mes. En un mes de aumento, primer aumento o último mes\n"
+                        "va ese texto; en los demás meses va el texto común. Vacío = no se imprime nada.\n"
+                        "Variables: {direccion} {inquilino} {propietario} {periodo} {importe}"))
+        self.textos = textos_con_selector(f, "Texto de:", [(clave, titulo, d.get(clave, ""))
+                                                           for _t, titulo, _col, clave in A.TEXTOS_RECIBO])
+        aceptar_cancelar(f, self._ok, self.reject)
+
+    def _ok(self):
+        A.save_inmobiliaria({c: w.toPlainText() for c, w in self.textos.items()})
         self.accept()
 
 
@@ -517,7 +584,8 @@ class PestanaAumentos(QWidget):
         lay = QVBoxLayout(self)
         barra = QHBoxLayout()
         barra.addWidget(QLabel("Mes:"))
-        self.mes = selector_mes()
+        # lo más lejos que se puede mirar es el mes que viene
+        self.mes = selector_mes(maximo=sumar_meses(mes_actual(), 1))
         self.mes.dateChanged.connect(self.refrescar)
         barra.addWidget(self.mes)
         botones(barra, (("Aplicar aumento", self.aplicar), ("Deshacer último aumento", self.deshacer),
@@ -733,10 +801,6 @@ class PestanaRecibos(QWidget):
         barra.addWidget(self.b_recientes)
         botones(barra, (("Tildar todos", lambda: self._tildar(True)), ("Destildar todos", lambda: self._tildar(False)),
                         ("Enviar tildados por mail", self.enviar_tildados)))
-        self.chk_yo = QCheckBox()
-        self.chk_yo.setToolTip("Para chequear que todo salga bien: cada recibo que mandes te llega también a vos.")
-        self.chk_yo.toggled.connect(self._cambio_yo)
-        barra.addWidget(self.chk_yo)
         barra.addStretch(1)
         botones(barra, (("Abrir PDF", self.abrir), ("Reenviar tildados a otra dirección...", self.reenviar)))
         lay.addLayout(barra)
@@ -747,26 +811,6 @@ class PestanaRecibos(QWidget):
         self.t.itemChanged.connect(self._cambio_tilde)
         lay.addWidget(self.t)
 
-    def _texto_yo(self):
-        c = correo.get_copia()
-        self.chk_yo.blockSignals(True)
-        self.chk_yo.setChecked(c["activa"])
-        self.chk_yo.setText(f"Mandarme copia a mí ({c['email']})" if c["email"] else "Mandarme copia a mí (sin mail cargado)")
-        self.chk_yo.blockSignals(False)
-
-    def _cambio_yo(self, activo):
-        c = correo.get_copia()
-        email = c["email"]
-        if activo and not email:
-            email, ok = QInputDialog.getText(self, "Mi mail", "Tu mail, para recibir copia de cada recibo que mandes:")
-            if not ok:
-                return self._texto_yo()
-        try:
-            correo.guardar_copia(email, activo)
-        except ValueError as e:
-            QMessageBox.warning(self, config.APP_TITULO, str(e))
-        self._texto_yo()
-
     def _cambio_vista(self, activo):
         self.b_recientes.setText("Ver todos" if activo else "Recién hechos")
         self.refrescar()
@@ -775,7 +819,6 @@ class PestanaRecibos(QWidget):
         todos = A.recibos()
         hoy = date.today().isoformat()
         self.datos = [r for r in todos if r["fecha"] == hoy] if self.b_recientes.isChecked() else todos
-        self._texto_yo()
         enviados = correo.recibos_enviados()
         con_mails = {}
         self.t.blockSignals(True)
@@ -1093,6 +1136,7 @@ class App(QMainWindow):
     def _menu(self):
         m = self.menuBar().addMenu("Archivo")
         for texto, fn in (("Control maestro...", self.control_maestro), ("Datos de la inmobiliaria...", self.config_inmo),
+                          ("Textos del recibo...", self.config_textos),
                           ("Crear backup ahora", self.hacer_backup), ("Restaurar backup...", self.restaurar_backup),
                           ("Abrir carpeta de recibos", self.abrir_recibos)):
             a = QAction(texto, self)
@@ -1100,7 +1144,7 @@ class App(QMainWindow):
             m.addAction(a)
         mm = self.menuBar().addMenu("Mail")
         for texto, fn in (("Configuración del mail...", self.mail_smtp), ("Texto del mail...", self.mail_plantilla),
-                          ("Mi mail (copia para chequear)...", self.mail_copia), ("Registro de envíos...", self.mail_registro)):
+                          ("Registro de envíos...", self.mail_registro)):
             a = QAction(texto, self)
             a.triggered.connect(fn)
             mm.addAction(a)
@@ -1140,7 +1184,8 @@ class App(QMainWindow):
         hoy = date.today()
         datos = recibo.armar_datos(numero=numero, fecha=hoy, inmobiliaria=A.get_inmobiliaria(), alquiler=alquiler,
                                    periodo_texto=periodo_texto(r["periodo"]), importe=r["importe"],
-                                   recibi_de=r["recibi_de"], con_datos_inmobiliaria=r["con_inmo"])
+                                   recibi_de=r["recibi_de"], con_datos_inmobiliaria=r["con_inmo"],
+                                   texto=A.texto_del_mes(alquiler, r["periodo"], A.get_inmobiliaria()))
         ruta = self._ruta_pdf(numero, r["periodo"], alquiler["direccion"])
         try:
             pdf_generator.generar_pdf_recibo(datos, ruta)
@@ -1205,6 +1250,10 @@ class App(QMainWindow):
             DialogoInmobiliaria(self).exec()
             self._cargar_logo()
 
+    def config_textos(self):
+        if pedir_maestro(self, "cambiar los textos del recibo"):
+            DialogoTextosRecibo(self).exec()
+
     def hacer_backup(self):
         try:
             QMessageBox.information(self, config.APP_TITULO, f"Backup creado:\n{backup.crear()}")
@@ -1250,10 +1299,6 @@ class App(QMainWindow):
     def mail_plantilla(self):
         if pedir_maestro(self, "cambiar el texto del mail"):
             DialogoPlantillaMail(self).exec()
-
-    def mail_copia(self):
-        if pedir_maestro(self, "cambiar la copia de los mails"):
-            DialogoCopiaMail(self).exec()
 
     def mail_registro(self):
         VentanaRegistroEnvios(self).exec()

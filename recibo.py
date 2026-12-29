@@ -132,20 +132,20 @@ def texto_del_recibo(texto, variables):
 
 
 def armar_datos(*, numero, fecha, inmobiliaria, alquiler=None, periodo_texto="", importe=None,
-                recibi_de="", con_datos_inmobiliaria=True):
+                recibi_de="", con_datos_inmobiliaria=True, texto=""):
     """
     Datos del recibo. Sin 'alquiler' ni 'importe' se arma un recibo en blanco (con los servicios estándar para
     completar a mano). Con con_datos_inmobiliaria=False se quitan el logo, el nombre, el teléfono y el email de la
     inmobiliaria: queda un recibo común.
 
-    Por alquiler: los servicios que tiene (o su texto particular si no tiene ninguno) y su texto del recibo; si no
-    tiene texto propio se usa el texto genérico de la inmobiliaria (clave 'texto_generico').
+    Por alquiler: los servicios que tiene (o su texto particular si no tiene ninguno). 'texto' es el texto del mes
+    (ver alquileres.texto_del_mes); admite {direccion} {inquilino} {propietario} {periodo} {importe}.
     """
     a = alquiler or {}
     inmo = inmobiliaria if con_datos_inmobiliaria else {}
     hay_importe = importe not in (None, "")
     if alquiler is None:
-        servicios, particular, texto = list(SERVICIOS_STANDARD), "", ""
+        servicios, particular, texto = list(SERVICIOS_STANDARD), "", ""        # en blanco: sin texto
     else:
         servicios = [x for x in (a.get("servicios") or "").split(";") if x.strip()] + \
                     [x.strip().upper() for x in (a.get("servicios_extra") or "").split(",") if x.strip()]
@@ -153,7 +153,7 @@ def armar_datos(*, numero, fecha, inmobiliaria, alquiler=None, periodo_texto="",
         variables = {"direccion": a.get("direccion", ""), "inquilino": a.get("inquilino", ""),
                      "propietario": a.get("propietario", ""), "periodo": periodo_texto.title(),
                      "importe": formato_importe(importe) if hay_importe else ""}
-        texto = ""
+        texto = texto_del_recibo(texto, variables)
     return {
         "INMOBILIARIA_NOMBRE": inmo.get("nombre", ""),
         "INMOBILIARIA_SUBTITULO": inmo.get("subtitulo", ""),

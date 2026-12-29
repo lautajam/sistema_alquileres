@@ -30,7 +30,10 @@ CREATE TABLE IF NOT EXISTS alquileres (
     servicios TEXT NOT NULL DEFAULT '',          -- servicios que lleva el recibo, separados por ';'
     servicios_extra TEXT NOT NULL DEFAULT '',    -- otros servicios (texto libre, separados por coma)
     texto_servicios TEXT NOT NULL DEFAULT '',    -- texto particular que reemplaza a los servicios si no tiene ninguno
-    texto_recibo TEXT NOT NULL DEFAULT ''        -- texto del recibo de este alquiler (si está vacío, el genérico)
+    texto_recibo TEXT NOT NULL DEFAULT '',       -- texto común del recibo de este alquiler (si está vacío, el de la inmobiliaria)
+    texto_aumento TEXT NOT NULL DEFAULT '',      -- texto del recibo en los meses de aumento
+    texto_primer_aumento TEXT NOT NULL DEFAULT '',  -- texto del recibo en el mes del primer aumento
+    texto_ultimo_mes TEXT NOT NULL DEFAULT ''    -- texto del recibo en el último mes del contrato
 );
 -- Recibo hecho de un alquiler en un mes (tilde). Se marca solo al generar el recibo y se puede cambiar a mano.
 CREATE TABLE IF NOT EXISTS recibo_tildes (
@@ -104,7 +107,8 @@ _SERVICIOS_ORIGINALES = "AYSA;EDESUR;METROGAS;MUNICIPAL;ABL"
 def _migrar(con):
     """Agrega a una base vieja las columnas nuevas, sin perder datos."""
     cols = {r[1] for r in con.execute("PRAGMA table_info(alquileres)")}
-    for nombre in ("servicios", "servicios_extra", "texto_servicios", "texto_recibo"):
+    for nombre in ("servicios", "servicios_extra", "texto_servicios", "texto_recibo", "texto_aumento",
+                   "texto_primer_aumento", "texto_ultimo_mes"):
         if nombre not in cols:
             con.execute(f"ALTER TABLE alquileres ADD COLUMN {nombre} TEXT NOT NULL DEFAULT ''")
             if nombre == "servicios":      # los alquileres que ya existían llevaban todos los servicios en el recibo

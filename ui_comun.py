@@ -65,3 +65,19 @@ def aceptar_cancelar(form, aceptar, rechazar):
     bb.accepted.connect(aceptar)
     bb.rejected.connect(rechazar)
     form.addRow(bb)
+
+
+def textos_con_selector(form, titulo, opciones, altura=110):
+    """
+    Agrega a un QFormLayout pestañas (Común, Aumento, Primer aumento, Último mes) con el cuadro de cada texto.
+    opciones: [(clave, nombre, texto)]. Devuelve {clave: QPlainTextEdit}.
+    """
+    from PySide6.QtWidgets import QPlainTextEdit, QTabWidget
+    pestanas, edits = QTabWidget(), {}
+    for clave, nombre, texto in opciones:
+        e = QPlainTextEdit(texto)
+        e.setFixedHeight(altura)
+        edits[clave] = e
+        pestanas.addTab(e, nombre)
+    form.addRow(pestanas)
+    return edits

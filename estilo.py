@@ -13,7 +13,7 @@ import sys
 
 from PySide6.QtCore import QEvent, QObject
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QApplication, QComboBox, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QSpinBox, QWidget
 
 logger = logging.getLogger(__name__)
 
@@ -271,6 +271,8 @@ class _OscurecedorBarraTitulo(QObject):
                 _oscurecer_barra_titulo(obj)
             elif isinstance(obj, QComboBox):
                 estilizar_combo(obj)
+            elif isinstance(obj, QSpinBox):
+                obj.lineEdit().setTextMargins(8, 0, 0, 0)       # el QSS no le da aire al texto sin flechitas
         return False
 
 

@@ -8,7 +8,7 @@ registro de envíos y el envío de un recibo (con confirmación de a quién se m
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QApplication, QProgressDialog, QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout)
+                               QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTabWidget, QVBoxLayout, QWidget)
 
 import alquileres as A
 import config
@@ -48,6 +48,13 @@ class DialogoSMTP(QDialog):
         probar = QPushButton("Probar conexión")
         probar.clicked.connect(self._probar)
         f.addRow(probar)
+        c = correo.get_copia()
+        self.yo_activa = QCheckBox("Mandarme una copia de cada recibo que se envíe (para chequear que salga bien)")
+        self.yo_activa.setChecked(c["activa"])
+        self.yo_email = QLineEdit(c["email"])
+        self.yo_email.setPlaceholderText("tu_mail@ejemplo.com")
+        f.addRow(self.yo_activa)
+        f.addRow("Mi mail:", self.yo_email)
         aceptar_cancelar(f, self._ok, self.reject)
 
     def _datos(self):
@@ -66,29 +73,30 @@ class DialogoSMTP(QDialog):
     def _ok(self):
         try:
             correo.guardar_smtp(self._datos())
+            correo.guardar_copia(self.yo_email.text(), self.yo_activa.isChecked())
         except (ValueError, OSError) as e:
             return QMessageBox.warning(self, config.APP_TITULO, str(e))
         self.accept()
 
 
 class DialogoPlantillaMail(QDialog):
-    """Asunto y cuerpo del mail, con variables."""
+    """Título (asunto) y cuerpo del mail: uno común y uno para cada mes especial del contrato, en pestañas."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Texto del mail")
-        self.setMinimumWidth(560)
+        self.setMinimumWidth(580)
         asunto, cuerpo = correo.get_plantilla()
         lay = QVBoxLayout(self)
-        lay.addWidget(QLabel("Variables disponibles (se reemplazan en cada envío): " +
-                             ", ".join("{" + v + "}" for v in correo.VARIABLES)))
-        f = QFormLayout()
-        self.asunto = QLineEdit(asunto)
-        self.cuerpo = QPlainTextEdit(cuerpo)
-        self.cuerpo.setMinimumHeight(160)
-        f.addRow("Asunto:", self.asunto)
-        f.addRow("Mensaje:", self.cuerpo)
-        lay.addLayout(f)
+        lay.addWidget(QLabel("Variables (se reemplazan en cada envío): " + ", ".join("{" + v + "}" for v in correo.VARIABLES)))
+        self.pestanas = QTabWidget()
+        lay.addWidget(self.pestanas)
+        self.campos = {}                       # tipo -> (asunto, cuerpo)
+        self._pestana("comun", "Común", asunto, cuerpo, "Se manda en todos los meses.")
+        guardados = correo.get_mensajes_especiales()
+        for tipo, titulo in correo.MENSAJES_ESPECIALES:
+            self._pestana(tipo, titulo, *guardados[tipo],
+                          "Se manda en ese mes en lugar del común. Lo que dejes vacío se completa con el común.")
         fila = QHBoxLayout()
         botones(fila, (("Volver al texto original", self._defecto),))
         fila.addStretch(1)
@@ -97,37 +105,31 @@ class DialogoPlantillaMail(QDialog):
         aceptar_cancelar(f2, self._ok, self.reject)
         lay.addLayout(f2)
 
+    def _pestana(self, tipo, titulo, asunto, cuerpo, ayuda):
+        w = QWidget()
+        f = QFormLayout(w)
+        f.addRow(QLabel(ayuda))
+        a, c = QLineEdit(asunto), QPlainTextEdit(cuerpo)
+        c.setMinimumHeight(150)
+        f.addRow("Título:", a)
+        f.addRow("Cuerpo:", c)
+        self.campos[tipo] = (a, c)
+        self.pestanas.addTab(w, titulo)
+
     def _defecto(self):
-        self.asunto.setText(correo.ASUNTO_DEFECTO)
-        self.cuerpo.setPlainText(correo.CUERPO_DEFECTO)
+        a, c = self.campos["comun"]
+        a.setText(correo.ASUNTO_DEFECTO)
+        c.setPlainText(correo.CUERPO_DEFECTO)
+        for tipo, _t in correo.MENSAJES_ESPECIALES:
+            self.campos[tipo][0].clear()
+            self.campos[tipo][1].clear()
 
     def _ok(self):
         try:
-            correo.set_plantilla(self.asunto.text(), self.cuerpo.toPlainText())
-        except ValueError as e:
-            return QMessageBox.warning(self, config.APP_TITULO, str(e))
-        self.accept()
-
-
-class DialogoCopiaMail(QDialog):
-    """Mail que recibe una copia de cada envío."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle("Copia de los mails")
-        self.setMinimumWidth(420)
-        c = correo.get_copia()
-        f = QFormLayout(self)
-        self.activa = QCheckBox("Mandar una copia (CC) de cada recibo a este mail")
-        self.activa.setChecked(c["activa"])
-        self.email = QLineEdit(c["email"])
-        f.addRow(self.activa)
-        f.addRow("Mail de la copia:", self.email)
-        aceptar_cancelar(f, self._ok, self.reject)
-
-    def _ok(self):
-        try:
-            correo.guardar_copia(self.email.text(), self.activa.isChecked())
+            a, c = self.campos["comun"]
+            correo.set_plantilla(a.text(), c.toPlainText())
+            correo.set_mensajes_especiales({t: (x.text(), y.toPlainText()) for t, (x, y) in self.campos.items()
+                                            if t != "comun"})
         except ValueError as e:
             return QMessageBox.warning(self, config.APP_TITULO, str(e))
         self.accept()
