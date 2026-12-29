@@ -326,7 +326,7 @@ class PestanaAlquileres(QWidget):
                          vence or "9999-99", a["activo"]]
                 color = "#d9d9d9" if not a["activo"] else "#fff2cc" if prox <= hoy and not fin else None
                 for j, v in enumerate(vals):
-                    t.setItem(i, j, celda(v, derecha=j in (0, 5, 8), color=color, orden=orden[j]))
+                    t.setItem(i, j, celda(v, derecha=j in (5, 8), color=color, orden=orden[j]))
                 t.item(i, 0).setData(Qt.UserRole, a["id"])
                 if not a["activo"]:
                     for j in range(len(vals)):

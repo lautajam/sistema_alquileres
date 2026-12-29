@@ -7,7 +7,7 @@ import unicodedata
 from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
-                               QPlainTextEdit, QPushButton, QStyle, QStyledItemDelegate, QTabWidget, QTableWidget,
+                               QPlainTextEdit, QPushButton, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QTabWidget, QTableWidget,
                                QTableWidgetItem, QWidget)
 
 from nucleo import config
@@ -24,7 +24,9 @@ class DelegadoFondo(QStyledItemDelegate):
         fondo = index.data(Qt.BackgroundRole)
         if fondo is not None and not (option.state & QStyle.State_Selected):
             painter.fillRect(option.rect, QBrush(fondo))
-        super().paint(painter, option, index)
+        opcion = QStyleOptionViewItem(option)
+        opcion.state &= ~QStyle.State_HasFocus          # sin el recuadro de foco de la celda actual (se veía como un parche)
+        super().paint(painter, opcion, index)
 
 
 class ItemOrden(QTableWidgetItem):
