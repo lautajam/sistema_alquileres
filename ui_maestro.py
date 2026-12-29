@@ -104,8 +104,16 @@ class DialogoPedirPassword(QDialog):
         self.pw = _campo_password()
         f.addRow("Contraseña:", self.pw)
         olvide = QPushButton("Olvidé mi contraseña")
+        olvide.setFlat(True)
+        olvide.setCursor(Qt.PointingHandCursor)
+        olvide.setStyleSheet("QPushButton { color: #3b82f6; text-decoration: underline; border: none; "
+                             "background: transparent; padding: 0; font-size: 11px; }"
+                             "QPushButton:hover { color: #60a5fa; }")
         olvide.clicked.connect(lambda: DialogoRecuperarMaestro(self).exec())
-        f.addRow(olvide)
+        fila_olvide = QHBoxLayout()
+        fila_olvide.addStretch(1)
+        fila_olvide.addWidget(olvide)
+        f.addRow(fila_olvide)
         aceptar_cancelar(f, self._ok, self.reject)
         self.motivo = motivo
 

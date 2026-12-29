@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 
 import db
-from utils import diferencia_meses, mes_actual, sumar_meses
+from utils import diferencia_meses, fmt_decimal, mes_actual, periodo_texto, sumar_meses
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +41,7 @@ def _get_json(url, intentos=2):
     req = urllib.request.Request(url, headers={"User-Agent": "sistema-alquileres"})
     for n in range(intentos):
         try:
-            with urllib.request.urlopen(req, timeout=15) as r:
+            with urllib.request.urlopen(req, timeout=10) as r:
                 return json.loads(r.read().decode("utf-8"))
         except Exception:
             if n == intentos - 1:
@@ -50,11 +50,30 @@ def _get_json(url, intentos=2):
 
 def _desde(indice=None):
     """
-    Primer mes que se conserva: año móvil de 12 meses, igual para todos los índices. En cada mes se borra el
-    de ese mismo mes del año anterior (en diciembre 2026 queda de enero a diciembre 2026; en enero 2027 se
-    borra enero 2026).
+    Primer mes que se conserva: año móvil de 12 meses. En cada mes se borra el de ese mismo mes del año anterior
+    (en diciembre 2026 queda de enero a diciembre 2026; en enero 2027 se borra enero 2026).
+    Única excepción: si a un contrato de ese índice todavía le falta aplicar un aumento cuyo mes base es anterior
+    al año móvil (ej. un contrato anual), se conserva desde ese mes base hasta que el aumento se aplique.
     """
-    return sumar_meses(mes_actual(), -11)
+    ventana = sumar_meses(mes_actual(), -11)
+    if indice is None or indice not in INDICES:
+        return ventana
+    import alquileres                      # acá y no arriba: alquileres importa este módulo
+    desfase = INDICES[indice]["desfase"]
+    try:
+        bases = []
+        for a in alquileres.listar():
+            if a["indice"] != indice:
+                continue
+            base = alquileres.base_vigente(a)[0]
+            vence = alquileres.vence_contrato(a)
+            if vence and sumar_meses(base, a["periodo_meses"]) > vence:
+                continue                   # contrato que ya no va a tener más aumentos
+            bases.append(sumar_meses(base, -desfase))
+    except Exception:
+        logger.exception("No se pudo calcular desde qué mes conservar el índice %s", indice)
+        bases = []
+    return min([ventana] + bases)
 
 
 def _bajar_bcra(id_variable, desde):
@@ -181,10 +200,10 @@ def factor(indice, mes_base, mes_aumento):
     desfase = INDICES[indice]["desfase"]
     m_nuevo, m_base = sumar_meses(mes_aumento, -desfase), sumar_meses(mes_base, -desfase)
     v_nuevo, v_base = _valor(indice, m_nuevo), _valor(indice, m_base)
-    faltan = [f"{indice} {m}" for m, v in ((m_base, v_base), (m_nuevo, v_nuevo)) if v is None]
+    faltan = [f"{indice} {periodo_texto(m).title()}" for m, v in ((m_base, v_base), (m_nuevo, v_nuevo)) if v is None]
     if faltan:
         return None, "falta: " + ", ".join(faltan)
-    return v_nuevo / v_base, f"{indice} {m_nuevo} / {indice} {m_base}"
+    return v_nuevo / v_base, f"{indice} {periodo_texto(m_nuevo).title()} / {indice} {periodo_texto(m_base).title()}"
 
 
 # Meses hacia adelante que se estiman como máximo (el IPC se publica con 1-2 meses de demora).
@@ -239,5 +258,6 @@ def factor_con_estimacion(indice, mes_base, mes_aumento):
         return None, detalle, False
     nivel = _valor(indice, ultimo) * (1 + variacion / 100) ** diferencia_meses(ultimo, m_nuevo)
     return (nivel / v_base,
-            f"ESTIMADO: IPC {m_nuevo} sin publicar; se supone {variacion:.2f} % por mes (el del último mes publicado, {ultimo})",
+            f"ESTIMADO: IPC {periodo_texto(m_nuevo).title()} sin publicar; se supone {fmt_decimal(variacion, 2)} % por mes "
+            f"(el del último mes publicado, {periodo_texto(ultimo).title()})",
             True)

@@ -45,17 +45,23 @@ def generar(anio, ruta=None):
     ws = wb.active
     ws.title = "Alquileres"
     _encabezado(ws, ["Dirección", "Inquilino", "Propietario", "Índice", "Cada (meses)"] + [f"{m} {anio}" for m in _MESES])
-    for a in alquileres.listar():
-        fila = [a["direccion"], a["inquilino"], a["propietario"], a["indice"], a["periodo_meses"]]
+    for a in alquileres.listar(False):
+        terminado = not a["activo"]
+        fila = [a["direccion"] + (" (TERMINADO)" if terminado else ""), a["inquilino"], a["propietario"], a["indice"],
+                a["periodo_meses"]]
+        corte = a.get("terminado_en") if terminado else ""
         celdas = []
         for n in range(1, 13):
             mes = f"{anio}-{n:02d}"
             vence = alquileres.vence_contrato(a)
-            if mes < a["inicio"] or (vence and mes > vence):
+            if mes < a["inicio"] or (vence and mes > vence) or (corte and mes > corte):
                 celdas.append(None)
             else:
                 celdas.append(alquileres.monto_conocido(a, mes) or "__")
         ws.append(fila + celdas)
+        if terminado:
+            for col in range(1, 6):
+                ws.cell(row=ws.max_row, column=col).font = Font(color="808080", italic=True)
         recibos = alquileres.periodos_tildados(a["id"])
         for n, valor in enumerate(celdas, start=1):
             c = ws.cell(row=ws.max_row, column=5 + n)
@@ -73,11 +79,11 @@ def generar(anio, ruta=None):
     ws.freeze_panes = "C2"
 
     ws.cell(row=ws.max_row + 2, column=1, value="__ = monto todavía no definido (depende del próximo aumento). "
-            "Rojo = último mes del contrato. Verde = recibo hecho.")
+            "Rojo = último mes del contrato. Verde = recibo hecho. Gris = alquiler terminado.")
 
     wa = wb.create_sheet("Aumentos")
     _encabezado(wa, ["Mes del aumento", "Dirección", "Inquilino", "Índice", "Monto anterior", "Monto nuevo", "Estado"])
-    for a in alquileres.listar():
+    for a in alquileres.listar(False):
         aplicados = {x["mes"]: x["monto"] for x in alquileres.ajustes(a["id"])}
         anterior = a["monto_inicial"]
         for mes, monto in sorted(aplicados.items()):

@@ -32,10 +32,10 @@ table.linea2 td { border-top: 1.4pt solid #000000; font-size: 1pt; line-height: 
 
 /* Titulos */
 table.titulos { width: 100%; margin-top: 16pt; }
-td.tit-izq { width: 50%; vertical-align: top; }
-td.tit-der { width: 50%; vertical-align: top; text-align: right; }
-p.titulo-izq { font-family: opensans; font-weight: bold; font-size: 20pt; line-height: 28pt; }
-p.titulo-der { font-family: opensans; font-weight: bold; font-size: 20pt; line-height: 28pt; }
+td.tit-izq { width: 60%; vertical-align: top; }
+td.tit-der { width: 40%; vertical-align: top; text-align: right; }
+p.titulo-izq { font-family: opensans; font-weight: bold; font-size: 18pt; line-height: 26pt; }
+p.titulo-der { font-family: opensans; font-weight: bold; font-size: 18pt; line-height: 26pt; }
 p.fecha { font-size: 14pt; line-height: 22pt; }
 
 /* Inquilino / propietario */

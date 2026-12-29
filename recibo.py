@@ -93,7 +93,7 @@ def importe_en_letras(valor):
 
 def fecha_linea(localidad, fecha):
     """'Buenos Aires, 24/09/26' (sin localidad, solo la fecha)."""
-    f = fecha.strftime("%d/%m/%y")
+    f = fecha.strftime("%d/%m/%Y")
     return f"{localidad}, {f}" if localidad else f
 
 
@@ -131,15 +131,29 @@ def texto_del_recibo(texto, variables):
         return texto or ""
 
 
+def _raya(n):
+    """Línea para completar a mano cuando un dato queda vacío."""
+    return "_" * n
+
+
+def _numero(n):
+    if n in (None, ""):
+        return ""
+    try:
+        return f"{int(n):06d}"
+    except (TypeError, ValueError):
+        return str(n)
+
+
 def armar_datos(*, numero, fecha, inmobiliaria, alquiler=None, periodo_texto="", importe=None,
-                recibi_de="", con_datos_inmobiliaria=True, texto=""):
+                recibi_de="", con_datos_inmobiliaria=True, texto="", n_aumento=""):
     """
     Datos del recibo. Sin 'alquiler' ni 'importe' se arma un recibo en blanco (con los servicios estándar para
     completar a mano). Con con_datos_inmobiliaria=False se quitan el logo, el nombre, el teléfono y el email de la
     inmobiliaria: queda un recibo común.
 
     Por alquiler: los servicios que tiene (o su texto particular si no tiene ninguno). 'texto' es el texto del mes
-    (ver alquileres.texto_del_mes); admite {direccion} {inquilino} {propietario} {periodo} {importe}.
+    (ver alquileres.texto_del_mes); admite {direccion} {inquilino} {propietario} {periodo} {importe} {n_aumento}.
     """
     a = alquiler or {}
     inmo = inmobiliaria if con_datos_inmobiliaria else {}
@@ -152,23 +166,25 @@ def armar_datos(*, numero, fecha, inmobiliaria, alquiler=None, periodo_texto="",
         particular = a.get("texto_servicios", "")
         variables = {"direccion": a.get("direccion", ""), "inquilino": a.get("inquilino", ""),
                      "propietario": a.get("propietario", ""), "periodo": periodo_texto.title(),
-                     "importe": formato_importe(importe) if hay_importe else ""}
+                     "importe": formato_importe(importe) if hay_importe else "", "n_aumento": n_aumento}
         texto = texto_del_recibo(texto, variables)
+    pie = " | ".join(x for x in (inmo.get("direccion", ""),
+                                 ("Tel: " + inmo["telefono"]) if inmo.get("telefono") else "",
+                                 ("Email: " + inmo["email"]) if inmo.get("email") else "") if x)
     return {
         "INMOBILIARIA_NOMBRE": inmo.get("nombre", ""),
         "INMOBILIARIA_SUBTITULO": inmo.get("subtitulo", ""),
-        "INMOBILIARIA_TELEFONO": inmo.get("telefono", ""),
-        "INMOBILIARIA_EMAIL": inmo.get("email", ""),
-        "DIRECCION": a.get("direccion", ""),
-        "PERIODO": periodo_texto,
-        "NUMERO_RECIBO": numero if numero not in (None, "") else "",
-        "FECHA_LINEA": fecha_linea(inmo.get("localidad", ""), fecha) if fecha else "",
-        "INQUILINO": a.get("inquilino", ""),
-        "PROPIETARIO": a.get("propietario", ""),
+        "DIRECCION": a.get("direccion") or _raya(26),
+        "PERIODO": periodo_texto or _raya(14),
+        "NUMERO_RECIBO": _numero(numero),
+        "FECHA_LINEA": fecha_linea(inmo.get("localidad", ""), fecha) if fecha else "____/____/______",
+        "INQUILINO": a.get("inquilino") or _raya(24),
+        "PROPIETARIO": a.get("propietario") or _raya(24),
         "RECIBI_DE": recibi_de or a.get("inquilino", ""),
-        "IMPORTE": formato_importe(importe) if hay_importe else "",
-        "IMPORTE_LETRAS": importe_en_letras(importe) if hay_importe else "",
+        "IMPORTE": formato_importe(importe) if hay_importe else _raya(9),
+        "IMPORTE_LETRAS": importe_en_letras(importe) if hay_importe else _raya(38),
         "SERVICIOS": bloque_servicios(servicios, particular),
         "TEXTO_RECIBO": ('<p class="texto-recibo">' + _texto_html(texto) + '</p>') if texto.strip() else "",
+        "PIE": ('<p class="pie">' + html.escape(pie, quote=False) + '</p>') if pie else "",
         "CON_LOGO": con_datos_inmobiliaria,
     }

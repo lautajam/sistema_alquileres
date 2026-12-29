@@ -35,9 +35,13 @@ logger = logging.getLogger(__name__)
 CAMPOS_EMAIL = ("inquilino1", "inquilino2", "propietario1", "propietario2")
 SMTP_CAMPOS = ("servidor", "puerto", "usuario", "password", "tls")
 SEGURIDADES = ("STARTTLS", "SSL", "Ninguna")
+# proveedor -> (servidor, puerto, seguridad)
+PROVEEDORES = {"Gmail": ("smtp.gmail.com", "587", "STARTTLS"),
+               "Outlook / Hotmail": ("smtp-mail.outlook.com", "587", "STARTTLS"),
+               "Yahoo": ("smtp.mail.yahoo.com", "587", "STARTTLS")}
 
 # Variables que se pueden usar en el asunto y el cuerpo del mail.
-VARIABLES = ("direccion", "inquilino", "propietario", "periodo", "importe", "numero")
+VARIABLES = ("direccion", "inquilino", "propietario", "periodo", "importe", "numero", "n_aumento")
 ASUNTO_DEFECTO = "Recibo de alquiler {direccion} - {periodo}"
 CUERPO_DEFECTO = (
     "Enviamos el recibo del alquiler de {direccion} correspondiente a {periodo}, por un importe de ${importe}.\n\n"
@@ -230,9 +234,10 @@ def construir_mensaje(recibo, alquiler=None):
         "direccion": recibo.get("direccion", ""),
         "inquilino": recibo.get("inquilino", ""),
         "propietario": alquiler.get("propietario", ""),
-        "periodo": periodo_texto(recibo["periodo"]).title(),
-        "importe": fmt_pesos(recibo["importe"]),
+        "periodo": periodo_texto(recibo["periodo"]).title() if recibo.get("periodo") else "",
+        "importe": fmt_pesos(recibo.get("importe") or 0),
         "numero": recibo["numero"],
+        "n_aumento": alquileres.texto_n_aumento(alquiler, recibo.get("periodo")) if alquiler.get("inicio") else "",
     }
     asunto, cuerpo = get_plantilla()
     if alquiler.get("inicio") and recibo.get("periodo"):
@@ -252,7 +257,7 @@ def enviar_mail(smtp, destinatario, asunto, cuerpo, ruta_adjunto, cc=None):
     msg["From"] = smtp["usuario"]
     msg["To"] = destinatario
     if cc and es_email_valido(cc) and cc.strip().lower() != destinatario.strip().lower():
-        msg["Cc"] = cc.strip()
+        msg["Bcc"] = cc.strip()          # copia oculta: el inquilino y el propietario no la ven
     msg["Subject"] = asunto
     msg.set_content(cuerpo)
     try:
@@ -260,6 +265,24 @@ def enviar_mail(smtp, destinatario, asunto, cuerpo, ruta_adjunto, cc=None):
             msg.add_attachment(f.read(), maintype="application", subtype="pdf", filename=os.path.basename(ruta_adjunto))
     except OSError as e:
         return False, f"No se pudo adjuntar el PDF: {e}"
+    try:
+        con = _conectar(smtp)
+        try:
+            con.send_message(msg)
+        finally:
+            con.quit()
+        return True, None
+    except Exception as e:
+        return False, str(e)
+
+
+def enviar_prueba(smtp, destinatario):
+    """Manda un mail de prueba (sin adjunto) para comprobar la configuración. Devuelve (ok, mensaje_de_error_o_None)."""
+    msg = EmailMessage()
+    msg["From"] = smtp["usuario"]
+    msg["To"] = destinatario
+    msg["Subject"] = "Prueba de envío - Sistema de Alquileres"
+    msg.set_content("Este es un mail de prueba: la configuración del mail funciona correctamente.")
     try:
         con = _conectar(smtp)
         try:
@@ -309,7 +332,10 @@ def enviar_recibo(recibo, cc=None, alquiler=None):
     destinos = direcciones_de(recibo["alquiler_id"])
     if not destinos:
         return [("(sin mails)", False, "Este alquiler no tiene ninguna dirección de mail cargada.")]
-    return [(d, *reenviar(recibo, d, cc=cc, alquiler=alquiler)) for d in destinos]
+    if cc and cc.strip().lower() in {d.lower() for d in destinos}:
+        cc = None                                  # ya le llega como destinatario
+    # la copia para uno mismo va una sola vez por recibo (en el primer mail), no una por cada destinatario
+    return [(d, *reenviar(recibo, d, cc=cc if i == 0 else None, alquiler=alquiler)) for i, d in enumerate(destinos)]
 
 
 def get_mails_enviados():
@@ -320,3 +346,14 @@ def recibos_enviados():
     """Números de recibo (como texto) que ya se mandaron por mail con éxito al menos una vez."""
     return {f["numero_recibo"] for f in db.consultar(
         "SELECT DISTINCT numero_recibo FROM mails_enviados WHERE resultado='OK'")}
+
+
+def estado_envios():
+    """{número de recibo (texto): {'ok': direcciones con envío exitoso, 'error': direcciones con envío fallido}}"""
+    est = {}
+    for f in db.consultar("SELECT numero_recibo, destinatario, resultado FROM mails_enviados"):
+        e = est.setdefault(str(f["numero_recibo"]), {"ok": set(), "error": set()})
+        (e["ok"] if f["resultado"] == "OK" else e["error"]).add((f["destinatario"] or "").strip().lower())
+    for e in est.values():
+        e["error"] -= e["ok"]                      # un fallo que después se reintentó bien ya no cuenta
+    return est

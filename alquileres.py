@@ -10,13 +10,17 @@ septiembre y se actualiza cada 4 meses -> aumenta en enero (base: septiembre); e
 en mayo (base: enero, con el monto ya aumentado).
 """
 
+import json
+
+import config
 import db
 import indices
-from utils import diferencia_meses, sumar_meses
+from utils import mes_actual, diferencia_meses, ruta_absoluta_recibo, ruta_relativa_recibo, sumar_meses
 
 
 def listar(solo_activos=True):
-    sql = "SELECT * FROM alquileres" + (" WHERE activo=1" if solo_activos else "") + " ORDER BY direccion"
+    """Alquileres habilitados (los terminados solo con solo_activos=False)."""
+    sql = "SELECT * FROM alquileres" + (" WHERE activo=1" if solo_activos else "") + " ORDER BY activo DESC, direccion"
     return db.consultar(sql)
 
 
@@ -57,8 +61,99 @@ def crear(**d):
 
 def actualizar(alquiler_id, **d):
     _validar(d)
+    previo = obtener(alquiler_id)
     sets = ", ".join(f"{c}=?" for c in _CAMPOS)
     db.ejecutar(f"UPDATE alquileres SET {sets} WHERE id=?", [d[c] for c in _CAMPOS] + [alquiler_id])
+    if previo and previo["inicio"] != d["inicio"]:
+        # contrato renovado (o arranque corregido): los aumentos de antes del nuevo arranque ya no valen
+        db.ejecutar("DELETE FROM ajustes WHERE alquiler_id=? AND mes<=?", (alquiler_id, d["inicio"]))
+
+
+def terminar(alquiler_id):
+    """Da el alquiler por terminado: queda inhabilitado (sin aumentos ni recibos) hasta que se renueve."""
+    db.ejecutar("UPDATE alquileres SET activo=0, terminado_en=? WHERE id=?", (mes_actual(), alquiler_id))
+
+
+def renovar(alquiler_id, inicio, duracion_meses, monto_inicial=None, periodo_meses=None, indice=None):
+    """
+    Renueva el contrato desde el mes 'inicio': el contrato anterior queda guardado en el historial y el alquiler
+    vuelve a estar habilitado, con sus aumentos contados de nuevo desde la renovación.
+    """
+    a = obtener(alquiler_id)
+    if inicio <= a["inicio"]:
+        raise ValueError("La renovación tiene que arrancar después del arranque del contrato actual.")
+    monto = monto_inicial if monto_inicial else monto_en(a, inicio)
+    db.ejecutar(
+        "INSERT INTO contratos_previos (alquiler_id, inicio, monto_inicial, periodo_meses, indice, duracion_meses, ajustes,"
+        " renovado) VALUES (?,?,?,?,?,?,?,?)",
+        (alquiler_id, a["inicio"], a["monto_inicial"], a["periodo_meses"], a["indice"], a["duracion_meses"],
+         json.dumps([[x["mes"], x["monto"]] for x in ajustes(alquiler_id)]), inicio))
+    db.ejecutar("UPDATE alquileres SET inicio=?, monto_inicial=?, duracion_meses=?, periodo_meses=?, indice=?, activo=1,"
+                " terminado_en='' WHERE id=?",
+                (inicio, round(float(monto), 2), duracion_meses, periodo_meses or a["periodo_meses"],
+                 indice or a["indice"], alquiler_id))
+    db.ejecutar("DELETE FROM ajustes WHERE alquiler_id=?", (alquiler_id,))
+
+
+def contratos_previos(alquiler_id):
+    return db.consultar("SELECT * FROM contratos_previos WHERE alquiler_id=? ORDER BY id", (alquiler_id,))
+
+
+def _tramo(inicio, monto_inicial, periodo_meses, duracion, aplicados, hoy, terminado=False, terminado_en="", cierre=None):
+    """
+    Filas del historial de un contrato: inicio, cada aumento que corresponde (aplicado, sin registrar, atrasado,
+    de este mes o futuro) y el fin. 'cierre' es el mes en que se renovó, si este contrato ya fue reemplazado.
+    """
+    vence = sumar_meses(inicio, duracion - 1) if duracion else None
+    aj = dict(aplicados)
+    filas = [{"tipo": "inicio", "mes": inicio, "anterior": None, "nuevo": monto_inicial}]
+    meses, m = set(aj), sumar_meses(inicio, periodo_meses)
+    while len(meses) < 600:
+        if (vence and m > vence) or (cierre and m >= cierre):
+            break
+        meses.add(m)
+        if not vence and not cierre and m > hoy:           # sin fecha de fin: hasta el próximo aumento
+            break
+        m = sumar_meses(m, periodo_meses)
+    ultimo, ultimo_aplicado, primero, n = monto_inicial, max(aj) if aj else "", True, 0
+    for m in sorted(meses):
+        if m in aj:
+            n += 1
+            filas.append({"tipo": "aplicado", "n": n, "mes": m, "anterior": ultimo, "nuevo": aj[m]})
+            ultimo = aj[m]
+            continue
+        if m < ultimo_aplicado or cierre:
+            tipo = "sinregistro"
+        elif terminado:
+            continue
+        else:
+            tipo = "atrasado" if m < hoy else "este_mes" if m == hoy else "futuro"
+        n += 1
+        filas.append({"tipo": tipo, "n": n, "mes": m, "anterior": ultimo if primero and tipo != "sinregistro" else None,
+                      "nuevo": None})
+        primero = primero and tipo == "sinregistro"
+    cortado = terminado and terminado_en and terminado_en != vence
+    if cortado and (not vence or terminado_en < vence):         # se terminó antes de la fecha de fin
+        filas.append({"tipo": "terminado", "mes": terminado_en})
+    if vence:
+        filas.append({"tipo": "fin", "mes": vence})
+    if cortado and vence and terminado_en > vence:
+        filas.append({"tipo": "terminado", "mes": terminado_en})
+    if cierre:
+        filas.append({"tipo": "renovacion", "mes": cierre})
+    return filas
+
+
+def historial(a):
+    """Todo lo que pasó (y va a pasar) con el alquiler, contrato por contrato, para la ventana de historial."""
+    hoy = mes_actual()
+    filas = []
+    for p in contratos_previos(a["id"]):
+        filas += _tramo(p["inicio"], p["monto_inicial"], p["periodo_meses"], p["duracion_meses"],
+                        [tuple(x) for x in json.loads(p["ajustes"])], hoy, cierre=p["renovado"])
+    return filas + _tramo(a["inicio"], a["monto_inicial"], a["periodo_meses"], a["duracion_meses"],
+                          [(x["mes"], x["monto"]) for x in ajustes(a["id"])], hoy, terminado=not a["activo"],
+                          terminado_en=a.get("terminado_en", ""))
 
 
 def eliminar(alquiler_id):
@@ -106,7 +201,8 @@ def aumentos_del_mes(mes):
     for a in listar():
         base_mes, base_monto = base_vigente(a)
         mes_aumento = sumar_meses(base_mes, a["periodo_meses"])
-        if mes_aumento > mes:
+        vence = vence_contrato(a)
+        if mes_aumento > mes or (vence and mes_aumento > vence):      # no hay aumento después del fin del contrato
             continue
         # Se calcula al mes en que corresponde el aumento, no al mes consultado: si hay atraso, el
         # monto sugerido sigue siendo el del mes de aumento.
@@ -117,6 +213,18 @@ def aumentos_del_mes(mes):
             "monto_nuevo": round(base_monto * f, 2) if f else None,
         })
     return sorted(filas, key=lambda x: (x["mes_aumento"], x["alquiler"]["direccion"]))
+
+
+def aumentos_aplicados(mes):
+    """Aumentos que ya se aplicaron en 'mes': [{'alquiler', 'mes_aumento', 'monto_anterior', 'monto_nuevo'}]."""
+    filas = []
+    for a in listar():
+        anterior = a["monto_inicial"]
+        for aj in ajustes(a["id"]):
+            if aj["mes"] == mes:
+                filas.append({"alquiler": a, "mes_aumento": mes, "monto_anterior": anterior, "monto_nuevo": aj["monto"]})
+            anterior = aj["monto"]
+    return sorted(filas, key=lambda x: x["alquiler"]["direccion"])
 
 
 def aplicar_aumento(alquiler_id, mes, monto):
@@ -131,6 +239,16 @@ def deshacer_ultimo_aumento(alquiler_id):
     aj = ajustes(alquiler_id)
     if aj:
         db.ejecutar("DELETE FROM ajustes WHERE alquiler_id=? AND mes=?", (alquiler_id, aj[-1]["mes"]))
+
+
+def alquileres_con_aumentos():
+    """[(alquiler, último aumento aplicado)] de los alquileres que tienen alguno, el más reciente primero."""
+    filas = []
+    for a in listar():
+        aj = ajustes(a["id"])
+        if aj:
+            filas.append((a, aj[-1]))
+    return sorted(filas, key=lambda x: x[1]["mes"], reverse=True)
 
 
 def vence_contrato(a):
@@ -174,17 +292,25 @@ def registrar_recibo(numero, alquiler_id, fecha, periodo, inquilino, direccion, 
     if alquiler_id and periodo:
         set_tilde(alquiler_id, periodo, True)            # al generar el recibo, el mes queda tildado
     db.ejecutar("INSERT INTO recibos (numero, alquiler_id, fecha, periodo, inquilino, direccion, importe, archivo)"
-                " VALUES (?,?,?,?,?,?,?,?)", (numero, alquiler_id, fecha, periodo, inquilino, direccion, importe, archivo))
+                " VALUES (?,?,?,?,?,?,?,?)", (numero, alquiler_id, fecha, periodo, inquilino, direccion, importe,
+                                  ruta_relativa_recibo(archivo, config.RECIBOS_DIR)))
+
+
+def _con_ruta(filas):
+    """La base guarda la ruta del PDF relativa a recibos/; acá se devuelve la ruta completa."""
+    for f in filas:
+        f["archivo"] = ruta_absoluta_recibo(f["archivo"])
+    return filas
 
 
 def recibos(alquiler_id=None):
     if alquiler_id:
-        return db.consultar("SELECT * FROM recibos WHERE alquiler_id=? ORDER BY numero DESC", (alquiler_id,))
-    return db.consultar("SELECT * FROM recibos ORDER BY numero DESC")
+        return _con_ruta(db.consultar("SELECT * FROM recibos WHERE alquiler_id=? ORDER BY numero DESC", (alquiler_id,)))
+    return _con_ruta(db.consultar("SELECT * FROM recibos ORDER BY numero DESC"))
 
 
 def recibos_del_periodo(periodo):
-    return {r["alquiler_id"]: r for r in db.consultar("SELECT * FROM recibos WHERE periodo=?", (periodo,))}
+    return {r["alquiler_id"]: r for r in _con_ruta(db.consultar("SELECT * FROM recibos WHERE periodo=?", (periodo,)))}
 
 
 # --- datos de la inmobiliaria ---
@@ -209,6 +335,25 @@ def tipo_de_mes(a, periodo):
                                   or periodo in {x["mes"] for x in ajustes(a["id"])}):
         return "aumento"
     return None
+
+
+_ORDINALES = ["", "primer", "segundo", "tercer", "cuarto", "quinto", "sexto", "séptimo", "octavo", "noveno", "décimo"]
+
+
+def numero_aumento(a, periodo):
+    """Cuántos aumentos lleva el contrato en 'periodo' (1 = el primero); 0 si ese mes no es de aumento."""
+    meses = [x["mes"] for x in ajustes(a["id"])]
+    if periodo in meses:
+        return meses.index(periodo) + 1
+    if periodo > a["inicio"] and diferencia_meses(a["inicio"], periodo) % a["periodo_meses"] == 0:
+        return diferencia_meses(a["inicio"], periodo) // a["periodo_meses"]
+    return 0
+
+
+def texto_n_aumento(a, periodo):
+    """'segundo', 'tercero'... para {n_aumento}; '' si ese mes no es de aumento."""
+    n = numero_aumento(a, periodo) if periodo else 0
+    return "" if n == 0 else (_ORDINALES[n] if n < len(_ORDINALES) else f"{n}°")
 
 
 def texto_del_mes(a, periodo, inmo):

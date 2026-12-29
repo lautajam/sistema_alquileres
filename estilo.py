@@ -247,6 +247,19 @@ QStatusBar {{ background-color: {COLOR_TARJETA}; border-top: 1px solid {COLOR_BO
 QToolTip {{ background-color: {COLOR_TARJETA_ALT}; color: {COLOR_TEXTO}; border: 1px solid {COLOR_BORDE}; padding: 4px; }}
 QPushButton:disabled {{ color: {COLOR_TEXTO_SUAVE}; }}
 QPushButton:checked {{ background-color: {COLOR_ACENTO}; color: white; border: none; }}
+
+QPushButton#botonPeligro {{ background-color: #7f1d1d; color: #fecaca; border: 1px solid #991b1b; }}
+QPushButton#botonPeligro:hover {{ background-color: #991b1b; color: white; }}
+QPushButton#botonPeligro:pressed {{ background-color: #6b1717; }}
+
+QTableWidget::indicator {{
+    width: 16px; height: 16px; border: 1px solid #6b7280; border-radius: 4px; background-color: {COLOR_TARJETA_ALT};
+}}
+QTableWidget::indicator:checked {{
+    background-color: {COLOR_ACENTO}; border-color: {COLOR_ACENTO}; image: url({_DIR_RECURSOS}/check.png);
+}}
+QHeaderView::down-arrow {{ image: url({_DIR_RECURSOS}/flecha_abajo.png); width: 10px; height: 10px; }}
+QHeaderView::up-arrow {{ image: url({_DIR_RECURSOS}/flecha_arriba.png); width: 10px; height: 10px; }}
 """
 
 

@@ -3,6 +3,7 @@
 
 import logging
 import os
+import re
 import sqlite3
 import zipfile
 from datetime import datetime
@@ -10,7 +11,26 @@ from datetime import datetime
 import config
 
 logger = logging.getLogger(__name__)
-_MAX_AUTO = 14
+_DIAS_AUTO = 14        # se conservan los backups automáticos de los últimos 14 días...
+_MESES_AUTO = 12       # ...y el último de cada uno de los 12 meses anteriores
+
+
+def _podar_automaticos():
+    """Deja un solo backup automático por día (el último) y borra los que ya no hacen falta."""
+    por_dia = {}
+    for f in sorted(os.listdir(config.BACKUPS_DIR)):
+        m = re.fullmatch(r"backup_auto_(\d{8})(?:_\d{6})?\.zip", f)
+        if m:
+            por_dia.setdefault(m.group(1), []).append(f)
+    ultimo = {d: fs[-1] for d, fs in por_dia.items()}
+    dias = sorted(ultimo)
+    conservar = {ultimo[d] for d in dias[-_DIAS_AUTO:]}
+    por_mes = {d[:6]: ultimo[d] for d in dias}                  # el último de cada mes
+    conservar |= {por_mes[m] for m in sorted(por_mes)[-(_MESES_AUTO + 1):]}
+    for fs in por_dia.values():
+        for f in fs:
+            if f not in conservar:
+                os.remove(os.path.join(config.BACKUPS_DIR, f))
 
 
 def crear(automatico=False):
@@ -37,9 +57,7 @@ def crear(automatico=False):
         if os.path.exists(tmp_db):
             os.remove(tmp_db)
     if automatico:
-        autos = sorted(f for f in os.listdir(config.BACKUPS_DIR) if f.startswith("backup_auto_") and f.endswith(".zip"))
-        for viejo in autos[:-_MAX_AUTO]:
-            os.remove(os.path.join(config.BACKUPS_DIR, viejo))
+        _podar_automaticos()
     logger.info("Backup creado: %s", ruta)
     return ruta
 

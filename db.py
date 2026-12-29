@@ -11,6 +11,7 @@ import os
 import sqlite3
 
 import config
+import utils
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,18 @@ CREATE TABLE IF NOT EXISTS alquileres (
     texto_ultimo_mes TEXT NOT NULL DEFAULT ''    -- texto del recibo en el último mes del contrato
 );
 -- Recibo hecho de un alquiler en un mes (tilde). Se marca solo al generar el recibo y se puede cambiar a mano.
+-- Contratos anteriores de un alquiler que se renovó (el vigente está en 'alquileres'). 'ajustes' va en JSON.
+CREATE TABLE IF NOT EXISTS contratos_previos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    alquiler_id INTEGER NOT NULL REFERENCES alquileres(id) ON DELETE CASCADE,
+    inicio TEXT NOT NULL,
+    monto_inicial REAL NOT NULL,
+    periodo_meses INTEGER NOT NULL,
+    indice TEXT NOT NULL,
+    duracion_meses INTEGER NOT NULL DEFAULT 0,
+    ajustes TEXT NOT NULL DEFAULT '[]',
+    renovado TEXT NOT NULL                 -- 'AAAA-MM' en que empieza la renovación
+);
 CREATE TABLE IF NOT EXISTS recibo_tildes (
     alquiler_id INTEGER NOT NULL REFERENCES alquileres(id) ON DELETE CASCADE,
     periodo TEXT NOT NULL,
@@ -107,6 +120,8 @@ _SERVICIOS_ORIGINALES = "AYSA;EDESUR;METROGAS;MUNICIPAL;ABL"
 def _migrar(con):
     """Agrega a una base vieja las columnas nuevas, sin perder datos."""
     cols = {r[1] for r in con.execute("PRAGMA table_info(alquileres)")}
+    if "terminado_en" not in cols:         # mes en que se dio por terminado (vacío = no terminado)
+        con.execute("ALTER TABLE alquileres ADD COLUMN terminado_en TEXT NOT NULL DEFAULT ''")
     for nombre in ("servicios", "servicios_extra", "texto_servicios", "texto_recibo", "texto_aumento",
                    "texto_primer_aumento", "texto_ultimo_mes"):
         if nombre not in cols:
@@ -115,6 +130,11 @@ def _migrar(con):
                 con.execute("UPDATE alquileres SET servicios=?", (_SERVICIOS_ORIGINALES,))
     # el TC ya no es un servicio del recibo
     con.execute("UPDATE alquileres SET servicios=REPLACE(REPLACE(servicios, ';TC', ''), 'TC;', '') WHERE servicios LIKE '%TC%'")
+    # los PDF de los recibos se guardan con ruta relativa a la carpeta recibos/ (sirve si se mueve el programa)
+    for f in con.execute("SELECT numero, archivo FROM recibos").fetchall():
+        rel = utils.ruta_relativa_recibo(f["archivo"], config.RECIBOS_DIR)
+        if rel != f["archivo"]:
+            con.execute("UPDATE recibos SET archivo=? WHERE numero=?", (rel, f["numero"]))
     # los recibos ya emitidos figuran como hechos
     con.execute("INSERT OR IGNORE INTO recibo_tildes (alquiler_id, periodo, tildado) "
                 "SELECT alquiler_id, periodo, 1 FROM recibos WHERE alquiler_id IN (SELECT id FROM alquileres) "
