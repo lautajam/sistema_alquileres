@@ -49,3 +49,19 @@ def fmt_pesos(valor):
     txt = f"{entero:,}".replace(",", ".")
     txt = f"{txt},{cent:02d}" if cent else txt
     return ("-" if float(valor) < 0 else "") + txt
+
+
+PASOS_REDONDEO = {"Unidad": 1, "Decena": 10, "Centena": 100, "Mil": 1000}
+
+
+def redondear(valor, paso, modo):
+    """Redondea 'valor' a múltiplos de 'paso' (1, 10, 100, 1000). modo: 'arriba', 'abajo' o 'cercano'."""
+    import math
+    cociente = valor / paso
+    if modo == "arriba":
+        n = math.ceil(round(cociente, 9))
+    elif modo == "abajo":
+        n = math.floor(round(cociente, 9))
+    else:
+        n = math.floor(cociente + 0.5)
+    return float(n * paso)

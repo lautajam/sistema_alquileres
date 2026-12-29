@@ -2,19 +2,19 @@
 """
 indices.py
 ----------
-Series de los índices de actualización (ICL, IPC, UVA, CER, IPIM, IS, CAC, Casa Propia) y el
-cálculo del factor de aumento entre dos meses.
+Series de los índices de actualización (ICL, IPC y CER) y el cálculo del factor de aumento entre dos meses.
+Solo se guarda un año móvil: cada mes se borra el mismo mes del año anterior.
 
 Fuentes automáticas (gratis, sin clave):
-    ICL, UVA, CER   API de estadísticas del BCRA (v4.0), serie diaria: se toma el valor del primer día de cada mes.
-    IPC, IPIM, IS   API de series de tiempo de datos.gob.ar (INDEC), nivel mensual.
-Sin fuente automática (se cargan a mano en la pestaña Índices): CAC y Casa Propia.
+    ICL, CER   API de estadísticas del BCRA (v4.0), serie diaria: se toma el valor del primer día de cada mes.
+    IPC        API de series de tiempo de datos.gob.ar (INDEC), nivel mensual; los últimos meses que
+               todavía no cargó datos.gob.ar se completan con la inflación mensual que publica el BCRA.
 
 Factor de aumento de un contrato que se actualiza en el mes M con base en el mes B:
     factor = valor(M - desfase) / valor(B - desfase)
-El desfase es 0 para los índices diarios (ICL, UVA, CER: valor del día 1) y 1 para los mensuales
-publicados con demora (IPC, IPIM, IS, CAC): así, un contrato de septiembre que aumenta en enero usa
-la inflación de septiembre a diciembre. Es una convención: conviene contrastarla con el contrato.
+El desfase es 0 para ICL y CER (valor del día 1) y 1 para el IPC, que se publica con demora: así, un contrato
+de septiembre que aumenta en enero usa la inflación de septiembre a diciembre. Es una convención: conviene
+contrastarla con el contrato.
 """
 
 import json
@@ -23,7 +23,7 @@ import urllib.parse
 import urllib.request
 
 import db
-from utils import sumar_meses
+from utils import mes_actual, sumar_meses
 
 logger = logging.getLogger(__name__)
 
@@ -31,24 +31,35 @@ logger = logging.getLogger(__name__)
 INDICES = {
     "ICL": {"fuente": "bcra", "id": 40, "desfase": 0, "desc": "Índice de Contratos de Locación (BCRA)"},
     "IPC": {"fuente": "datos", "id": "148.3_INIVELNAL_DICI_M_26", "desfase": 1, "desc": "IPC nacional, nivel general (INDEC)"},
-    "CASAPROPIA": {"fuente": "manual", "id": None, "desfase": 0, "desc": "Casa Propia (carga manual)"},
-    "CAC": {"fuente": "manual", "id": None, "desfase": 1, "desc": "Cámara Argentina de la Construcción (carga manual)"},
     "CER": {"fuente": "bcra", "id": 30, "desfase": 0, "desc": "Coeficiente de Estabilización de Referencia (BCRA)"},
-    "IS": {"fuente": "datos", "id": "149.1_TL_INDIIOS_OCTU_0_21", "desfase": 1, "desc": "Índice de Salarios (INDEC)"},
-    "IPIM": {"fuente": "datos", "id": "450.1_NIVEL_GENERAL_0_0_13_92", "desfase": 1, "desc": "IPIM nivel general, serie vigente (INDEC)"},
-    "UVA": {"fuente": "bcra", "id": 31, "desfase": 0, "desc": "Unidad de Valor Adquisitivo (BCRA)"},
 }
 NOMBRES = list(INDICES)
 
 
-def _get_json(url):
+def _get_json(url, intentos=2):
+    """GET con timeout corto y un reintento: si la fuente se cuelga, no se queda esperando minutos."""
     req = urllib.request.Request(url, headers={"User-Agent": "sistema-alquileres"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.loads(r.read().decode("utf-8"))
+    for n in range(intentos):
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except Exception:
+            if n == intentos - 1:
+                raise
 
 
-def _bajar_bcra(id_variable, desde="2018-01-01"):
+def _desde(indice=None):
+    """
+    Primer mes que se conserva: año móvil de 12 meses, igual para todos los índices. En cada mes se borra el
+    de ese mismo mes del año anterior (en diciembre 2026 queda de enero a diciembre 2026; en enero 2027 se
+    borra enero 2026).
+    """
+    return sumar_meses(mes_actual(), -11)
+
+
+def _bajar_bcra(id_variable, desde):
     """{ 'AAAA-MM': valor del primer día disponible del mes }."""
+    desde = desde + "-01"
     por_mes = {}
     offset = 0
     while True:
@@ -57,10 +68,9 @@ def _bajar_bcra(id_variable, desde="2018-01-01"):
         datos = _get_json(url)
         detalle = datos["results"][0]["detalle"] if datos.get("results") else []
         for d in detalle:
-            mes, dia = d["fecha"][:7], d["fecha"][8:10]
-            previo = por_mes.get(mes)
-            if previo is None or dia < previo[0]:
-                por_mes[mes] = (dia, float(d["valor"]))
+            # solo cuenta el valor del día 1: un mes del que el BCRA todavía no publicó su primer día no se toma
+            if d["fecha"][8:10] == "01":
+                por_mes[d["fecha"][:7]] = ("01", float(d["valor"]))
         total = datos["metadata"]["resultset"]["count"]
         offset += 1000
         if offset >= total or not detalle:
@@ -68,11 +78,38 @@ def _bajar_bcra(id_variable, desde="2018-01-01"):
     return {m: v for m, (_, v) in por_mes.items()}
 
 
-def _bajar_datos_gob(id_serie):
+def _bajar_datos_gob(id_serie, desde):
     url = ("https://apis.datos.gob.ar/series/api/series/?"
            + urllib.parse.urlencode({"ids": id_serie, "limit": 1000, "format": "json", "sort": "asc"}))
     datos = _get_json(url)
-    return {fila[0][:7]: float(fila[1]) for fila in datos["data"] if fila[1] is not None}
+    return {fila[0][:7]: float(fila[1]) for fila in datos["data"] if fila[1] is not None and fila[0][:7] >= desde}
+
+
+def limpiar():
+    """Borra los índices que ya no se usan y, de los demás, los meses anteriores al año móvil."""
+    marcas = ",".join("?" for _ in INDICES)
+    db.ejecutar(f"DELETE FROM indices WHERE indice NOT IN ({marcas})", tuple(INDICES))
+    for nombre in INDICES:
+        db.ejecutar("DELETE FROM indices WHERE indice=? AND mes < ?", (nombre, _desde(nombre)))
+
+
+def _completar_ipc_con_bcra(serie, desde):
+    """
+    datos.gob.ar (INDEC) tarda en cargar los últimos meses. El BCRA publica la inflación mensual (variable 27,
+    con 1 decimal, igual a la del INDEC) apenas sale: con ella se continúan los niveles del IPC hasta el último
+    mes publicado. Cuando datos.gob.ar carga ese mes, el valor exacto lo reemplaza.
+    """
+    if not serie:
+        return serie
+    url = ("https://api.bcra.gob.ar/estadisticas/v4.0/Monetarias/27?"
+           + urllib.parse.urlencode({"desde": desde + "-01", "limit": 1000}))
+    variaciones = {d["fecha"][:7]: float(d["valor"]) for d in _get_json(url)["results"][0]["detalle"]}
+    ultimo = max(serie)
+    nivel = serie[ultimo]
+    for mes in sorted(m for m in variaciones if m > ultimo):
+        nivel *= 1 + variaciones[mes] / 100
+        serie[mes] = nivel
+    return serie
 
 
 def actualizar(indice):
@@ -81,7 +118,14 @@ def actualizar(indice):
     cfg = INDICES[indice]
     if cfg["fuente"] == "manual":
         raise ValueError(f"{indice} no tiene fuente automática: se carga a mano.")
-    serie = _bajar_bcra(cfg["id"]) if cfg["fuente"] == "bcra" else _bajar_datos_gob(cfg["id"])
+    desde = _desde(indice)
+    serie = _bajar_bcra(cfg["id"], desde) if cfg["fuente"] == "bcra" else _bajar_datos_gob(cfg["id"], desde)
+    if indice == "IPC":
+        try:
+            serie = _completar_ipc_con_bcra(serie, desde)
+        except Exception as e:                       # si el BCRA falla, queda lo que haya bajado el INDEC
+            logger.warning("No se pudo completar el IPC con el BCRA: %s", e)
+    limpiar()
     manuales = {f["mes"] for f in db.consultar("SELECT mes FROM indices WHERE indice=? AND origen='manual'", (indice,))}
     filas = [(indice, m, v, "auto") for m, v in serie.items() if m not in manuales]
     db.ejecutar_muchos("INSERT OR REPLACE INTO indices (indice, mes, valor, origen) VALUES (?,?,?,?)", filas)

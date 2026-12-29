@@ -11,9 +11,9 @@ import os
 import re
 from datetime import date
 
-from PySide6.QtCore import QDate, Qt
+from PySide6.QtCore import QDate, QThread, Qt, Signal
 from PySide6.QtGui import QAction, QColor
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
+from PySide6.QtWidgets import (QApplication, QProgressBar, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
                                QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
                                QLineEdit, QMainWindow, QMessageBox, QPushButton, QSpinBox, QTableWidget,
                                QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
@@ -26,7 +26,7 @@ import maestro
 import pdf_generator
 import planilla
 import recibo
-from utils import a_float, fmt_pesos, mes_actual, periodo_texto
+from utils import PASOS_REDONDEO, a_float, fmt_pesos, mes_actual, periodo_texto, redondear
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +73,20 @@ def celda(texto, derecha=False, color=None):
     return it
 
 
+# Estado de la última actualización de índices: si falló (sin internet), todas las ventanas muestran un aviso rojo.
+ESTADO = {"error": ""}
+_ESTILO_AVISO = "background-color: #c00000; color: white; font-weight: bold; padding: 6px; border-radius: 3px;"
+
+
+def aviso_sin_internet(form):
+    """Agrega el aviso rojo arriba de un diálogo (QFormLayout) si la última actualización de índices falló."""
+    if ESTADO["error"]:
+        lbl = QLabel(ESTADO["error"])
+        lbl.setWordWrap(True)
+        lbl.setStyleSheet(_ESTILO_AVISO)
+        form.addRow(lbl)
+
+
 def botones(layout, pares):
     for texto, fn in pares:
         b = QPushButton(texto)
@@ -103,6 +117,7 @@ class DialogoCrearMaestro(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Crear contraseña maestra")
         f = QFormLayout(self)
+        aviso_sin_internet(f)
         f.addRow(QLabel("Protege las altas, ediciones y borrados. Se pide una vez por sesión."))
         self.pw = QLineEdit(); self.pw.setEchoMode(QLineEdit.Password)
         self.pw2 = QLineEdit(); self.pw2.setEchoMode(QLineEdit.Password)
@@ -157,6 +172,7 @@ class DialogoAlquiler(QDialog):
         self.setMinimumWidth(460)
         a = alquiler or {}
         f = QFormLayout(self)
+        aviso_sin_internet(f)
         self.direccion = QLineEdit(a.get("direccion", ""))
         self.inquilino = QLineEdit(a.get("inquilino", ""))
         self.propietario = QLineEdit(a.get("propietario", ""))
@@ -219,6 +235,7 @@ class DialogoRecibo(QDialog):
         self.setWindowTitle("Generar recibo")
         self.setMinimumWidth(440)
         f = QFormLayout(self)
+        aviso_sin_internet(f)
         f.addRow("Alquiler:", QLabel(f"{alquiler['direccion']} — {alquiler['inquilino']}"))
         self.mes = selector_mes(periodo)
         self.importe = QLineEdit()
@@ -254,6 +271,7 @@ class DialogoInmobiliaria(QDialog):
         self.setMinimumWidth(440)
         d = A.get_inmobiliaria()
         f = QFormLayout(self)
+        aviso_sin_internet(f)
         self.campos = {}
         for clave, etiqueta in (("nombre", "Nombre"), ("subtitulo", "Subtítulo"), ("localidad", "Localidad (para la fecha)"),
                                 ("direccion", "Dirección"), ("telefono", "Teléfono"), ("email", "Email")):
@@ -289,25 +307,79 @@ class DialogoInmobiliaria(QDialog):
 
 
 class DialogoAumento(QDialog):
-    """Confirma (y permite corregir) el monto de un aumento antes de aplicarlo."""
+    """
+    Aumento de un alquiler: muestra el porcentaje del índice y el monto calculado, y deja decidir:
+    redondear (unidad, decena, centena o mil; para arriba, abajo o al más cercano) o escribir a mano
+    el monto o el porcentaje.
+    """
 
     def __init__(self, parent, fila):
         super().__init__(parent)
         a = fila["alquiler"]
         self.valor = None
+        self.base = fila["monto_actual"]
+        self.sugerido = fila["monto_nuevo"]
+        self._origen = self.sugerido          # monto sin redondear, del que parte cada redondeo
         self.setWindowTitle("Aplicar aumento")
-        self.setMinimumWidth(420)
+        self.setMinimumWidth(460)
         f = QFormLayout(self)
+        aviso_sin_internet(f)
         f.addRow("Alquiler:", QLabel(f"{a['direccion']} — {a['inquilino']}"))
-        f.addRow("Aumenta desde:", QLabel(periodo_texto(fila["mes_aumento"])))
-        f.addRow("Monto actual:", QLabel("$ " + fmt_pesos(fila["monto_actual"])))
-        calculo = fila["detalle"] if not fila["factor"] else f"{fila['detalle']}  (x {fila['factor']:.5f})"
-        f.addRow("Cálculo:", QLabel(calculo))
-        self.monto = QLineEdit(fmt_pesos(fila["monto_nuevo"]) if fila["monto_nuevo"] else "")
+        f.addRow("Aumenta desde:", QLabel(periodo_texto(fila["mes_aumento"]).title()))
+        f.addRow("Monto actual:", QLabel("$ " + fmt_pesos(self.base)))
+        f.addRow("Cálculo del índice:", QLabel(fila["detalle"]))
+
+        self.pct = QLineEdit()
+        self.monto = QLineEdit()
+        f.addRow("Aumento (%):", self.pct)
         f.addRow("Monto nuevo ($):", self.monto)
-        if not fila["monto_nuevo"]:
-            f.addRow(QLabel("Falta el dato del índice: cargalo en la pestaña Índices o escribí el monto a mano."))
+        if self.sugerido:
+            self._poner_monto(self.sugerido)
+        else:
+            f.addRow(QLabel("Todavía no está publicado el dato del índice. Escribí el % o el monto a mano."))
+
+        fila_red = QHBoxLayout()
+        self.paso = QComboBox()
+        self.paso.addItems(list(PASOS_REDONDEO))
+        self.paso.setCurrentText("Mil")
+        fila_red.addWidget(self.paso)
+        botones(fila_red, (("▲ Para arriba", lambda: self._redondear("arriba")),
+                           ("▼ Para abajo", lambda: self._redondear("abajo")),
+                           ("Más cercano", lambda: self._redondear("cercano"))))
+        f.addRow("Redondear a:", fila_red)
+        if self.sugerido:
+            b = QPushButton("Volver al monto calculado")
+            b.clicked.connect(lambda: self._poner_monto(self.sugerido))
+            f.addRow("", b)
+
+        self.pct.textEdited.connect(self._pct_editado)
+        self.monto.textEdited.connect(self._monto_editado)
         aceptar_cancelar(f, self._ok, self.reject)
+
+    def _poner_monto(self, monto, es_origen=True):
+        if es_origen:
+            self._origen = monto
+        self.monto.setText(fmt_pesos(monto))
+        self.pct.setText(f"{(monto / self.base - 1) * 100:.2f}".replace(".", ","))
+
+    def _pct_editado(self, texto):
+        try:
+            self._origen = round(self.base * (1 + a_float(texto) / 100), 2)
+            self.monto.setText(fmt_pesos(self._origen))
+        except ValueError:
+            pass
+
+    def _monto_editado(self, texto):
+        try:
+            self._origen = a_float(texto)
+            self.pct.setText(f"{(self._origen / self.base - 1) * 100:.2f}".replace(".", ","))
+        except ValueError:
+            pass
+
+    def _redondear(self, modo):
+        if not self._origen:
+            return QMessageBox.information(self, config.APP_TITULO, "Primero hace falta un monto para redondear.")
+        self._poner_monto(redondear(self._origen, PASOS_REDONDEO[self.paso.currentText()], modo), es_origen=False)
 
     def _ok(self):
         try:
@@ -411,7 +483,7 @@ class PestanaAumentos(QWidget):
         lay.addLayout(barra)
         self.info = QLabel()
         lay.addWidget(self.info)
-        self.t = tabla(["Dirección", "Inquilino", "Índice", "Aumenta desde", "Base", "Monto actual", "Factor",
+        self.t = tabla(["Dirección", "Inquilino", "Índice", "Aumenta desde", "Base", "Monto actual", "Aumento %",
                         "Monto nuevo", "Estado"])
         lay.addWidget(self.t)
 
@@ -429,7 +501,7 @@ class PestanaAumentos(QWidget):
                 estado, color = "Pendiente", None
             vals = [a["direccion"], a["inquilino"], a["indice"], periodo_texto(f["mes_aumento"]).title(),
                     periodo_texto(f["base_mes"]).title(), "$ " + fmt_pesos(f["monto_actual"]),
-                    f"{f['factor']:.5f}" if f["factor"] else "-",
+                    f"{(f['factor'] - 1) * 100:.2f} %".replace(".", ",") if f["factor"] else "-",
                     "$ " + fmt_pesos(f["monto_nuevo"]) if f["monto_nuevo"] else "-", estado]
             for j, v in enumerate(vals):
                 self.t.setItem(i, j, celda(v, derecha=j in (5, 6, 7), color=color))
@@ -549,6 +621,7 @@ class PestanaIndices(QWidget):
         d = QDialog(self)
         d.setWindowTitle(f"Valor de {n}")
         f = QFormLayout(d)
+        aviso_sin_internet(f)
         mes, valor = selector_mes(), QLineEdit()
         f.addRow("Mes:", mes)
         f.addRow("Valor del índice:", valor)
@@ -607,6 +680,53 @@ class PestanaRecibos(QWidget):
 # Ventana principal
 # ---------------------------------------------------------------------------
 
+class HiloIndices(QThread):
+    """Limpia lo que ya no va y descarga ICL, IPC y CER en segundo plano, avisando el avance."""
+    progreso = Signal(int, str)
+    terminado = Signal(dict)
+
+    def run(self):
+        try:
+            indices.limpiar()          # borra el mes que ya no va, haya o no internet
+        except Exception:
+            logger.exception("No se pudo limpiar los índices viejos")
+        res = {}
+        nombres = list(indices.INDICES)
+        for i, n in enumerate(nombres):
+            self.progreso.emit(i, n)
+            try:
+                res[n] = indices.actualizar(n)
+            except Exception as e:
+                logger.warning("No se pudo actualizar %s: %s", n, e)
+                res[n] = f"error: {e}"
+        self.progreso.emit(len(nombres), "")
+        self.terminado.emit(res)
+
+
+class DialogoProgreso(QDialog):
+    """Aviso con barra de carga mientras se actualizan los índices."""
+
+    def __init__(self, parent, pasos):
+        super().__init__(parent)
+        self.setWindowTitle("Actualizando índices")
+        self.setWindowFlags(self.windowFlags() & ~Qt.WindowCloseButtonHint)
+        self.setModal(True)
+        self.setMinimumWidth(380)
+        lay = QVBoxLayout(self)
+        self.texto = QLabel("Conectando...")
+        self.barra = QProgressBar()
+        self.barra.setRange(0, pasos)
+        lay.addWidget(self.texto)
+        lay.addWidget(self.barra)
+
+    def avanzar(self, hecho, nombre):
+        self.barra.setValue(hecho)
+        self.texto.setText(f"Descargando {nombre}..." if nombre else "Terminando...")
+
+    def reject(self):          # no se cierra con Esc: dura unos segundos
+        pass
+
+
 class App(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -621,9 +741,62 @@ class App(QMainWindow):
         for w, nombre in ((self.t_alq, "Alquileres"), (self.t_aum, "Aumentos"), (self.t_pla, "Planilla"),
                           (self.t_ind, "Índices"), (self.t_rec, "Recibos")):
             self.tabs.addTab(w, nombre)
-        self.setCentralWidget(self.tabs)
+        centro = QWidget()
+        cl = QVBoxLayout(centro)
+        cl.setContentsMargins(0, 0, 0, 0)
+        self.aviso = QWidget()
+        self.aviso.setStyleSheet(_ESTILO_AVISO)
+        al = QHBoxLayout(self.aviso)
+        self.aviso_texto = QLabel()
+        self.aviso_texto.setWordWrap(True)
+        self.aviso_texto.setStyleSheet("background: transparent;")
+        al.addWidget(self.aviso_texto, 1)
+        reint = QPushButton("Reintentar")
+        reint.clicked.connect(lambda: self.sincronizar_indices(manual=True))
+        al.addWidget(reint)
+        self.aviso.hide()
+        cl.addWidget(self.aviso)
+        cl.addWidget(self.tabs)
+        self.setCentralWidget(centro)
         self._menu()
         self.refrescar()
+        self._sincronizacion_al_abrir()
+
+    def _sincronizacion_al_abrir(self):
+        """
+        La primera vez que se abre el programa en el mes baja los índices y borra el mes que ya no va. Si esa
+        descarga falló (sin internet) se reintenta en la próxima apertura; también se reintenta si a algún
+        aumento le falta el dato del índice (ej. el IPC del mes todavía no estaba publicado).
+        """
+        del_mes = A.get_preferencia("indices_mes") == mes_actual()
+        faltan_datos = any(f["monto_nuevo"] is None for f in A.aumentos_del_mes(mes_actual()))
+        if not del_mes or faltan_datos:
+            self.sincronizar_indices()
+
+    def sincronizar_indices(self, manual=False):
+        if getattr(self, "_hilo", None) and self._hilo.isRunning():
+            return
+        self._prog = DialogoProgreso(self, len(indices.INDICES))
+        self._prog.show()
+        self._hilo = HiloIndices(self)
+        self._hilo.progreso.connect(self._prog.avanzar)
+        self._hilo.terminado.connect(lambda res: self._sync_lista(res, manual))
+        self._hilo.start()
+
+    def _sync_lista(self, res, manual):
+        self._prog.done(QDialog.Accepted)
+        errores = [n for n, r in res.items() if not isinstance(r, int)]
+        if errores:
+            ESTADO["error"] = ("SIN CONEXIÓN A INTERNET: no se pudo actualizar " + ", ".join(errores) +
+                               ". Los aumentos pueden estar desactualizados o incompletos.")
+        else:
+            ESTADO["error"] = ""
+            A.set_preferencia("indices_mes", mes_actual())
+        self.aviso_texto.setText(ESTADO["error"])
+        self.aviso.setVisible(bool(ESTADO["error"]))
+        self.refrescar()
+        if not errores:
+            self.statusBar().showMessage("Índices actualizados.", 6000)
 
     def _menu(self):
         m = self.menuBar().addMenu("Archivo")
@@ -643,15 +816,7 @@ class App(QMainWindow):
             self.statusBar().showMessage(f"Hay {n} aumento(s) este mes o atrasados: mirá la pestaña Aumentos.")
 
     def actualizar_indices(self):
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            res = indices.actualizar_todos()
-        finally:
-            QApplication.restoreOverrideCursor()
-        self.refrescar()
-        lineas = [f"{n}: {r} meses" if isinstance(r, int) else f"{n}: {r}" for n, r in res.items()]
-        QMessageBox.information(self, config.APP_TITULO, "Resultado de la descarga:\n\n" + "\n".join(lineas) +
-                                "\n\nCasa Propia y CAC se cargan a mano en la pestaña Índices.")
+        self.sincronizar_indices(manual=True)
 
     # --- recibos ---
 
@@ -732,6 +897,8 @@ class App(QMainWindow):
         self.statusBar().showMessage("Control maestro bloqueado.", 5000)
 
     def closeEvent(self, ev):
+        if getattr(self, "_hilo", None) and self._hilo.isRunning():
+            self._hilo.wait(15000)
         try:
             backup.crear(automatico=True)
         except Exception:
