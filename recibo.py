@@ -142,14 +142,14 @@ def _numero(n):
 
 
 def armar_datos(*, numero, fecha, inmobiliaria, alquiler=None, periodo_texto="", importe=None,
-                recibi_de="", con_datos_inmobiliaria=True, texto="", n_aumento=""):
+                recibi_de="", con_datos_inmobiliaria=True, texto="", variables=None):
     """
     Datos del recibo. Sin 'alquiler' ni 'importe' se arma un recibo en blanco (con los servicios estándar para
     completar a mano). Con con_datos_inmobiliaria=False se quitan el logo, el nombre, el teléfono y el email de la
     inmobiliaria: queda un recibo común.
 
     Por alquiler: los servicios que tiene (o su texto particular si no tiene ninguno). 'texto' es el texto del mes
-    (ver alquileres.texto_del_mes); admite {direccion} {inquilino} {propietario} {periodo} {importe} {n_aumento}.
+    (ver alquileres.texto_del_mes); admite las variables de alquileres.VARIABLES_TEXTO ('variables').
     """
     a = alquiler or {}
     inmo = inmobiliaria if con_datos_inmobiliaria else {}
@@ -160,10 +160,9 @@ def armar_datos(*, numero, fecha, inmobiliaria, alquiler=None, periodo_texto="",
         servicios = [x for x in (a.get("servicios") or "").split(";") if x.strip()] + \
                     [x.strip().upper() for x in (a.get("servicios_extra") or "").split(",") if x.strip()]
         particular = a.get("texto_servicios", "")
-        variables = {"direccion": a.get("direccion", ""), "inquilino": a.get("inquilino", ""),
-                     "propietario": a.get("propietario", ""), "periodo": periodo_texto.title(),
-                     "importe": formato_importe(importe) if hay_importe else "", "n_aumento": n_aumento}
-        texto = texto_del_recibo(texto, variables)
+        texto = texto_del_recibo(texto, variables or {"direccion": a.get("direccion", ""), "inquilino": a.get("inquilino", ""),
+                                                     "propietario": a.get("propietario", ""), "periodo": periodo_texto.title(),
+                                                     "importe": formato_importe(importe) if hay_importe else ""})
     pie = " | ".join(x for x in (inmo.get("direccion", ""),
                                  ("Tel: " + inmo["telefono"]) if inmo.get("telefono") else "",
                                  ("Email: " + inmo["email"]) if inmo.get("email") else "") if x)

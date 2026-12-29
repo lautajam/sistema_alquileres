@@ -43,7 +43,8 @@ class PruebasRecibo(unittest.TestCase):
         a = {"direccion": "Calle 1", "inquilino": "Ana", "propietario": "Juan"}
         d = recibo.armar_datos(numero=1, fecha=date(2026, 1, 1), inmobiliaria={}, alquiler=a, periodo_texto="ENERO 2027",
                                importe=1000, texto="Llegamos a tu {n_aumento} aumento de {direccion}: ${importe} ({periodo})",
-                               n_aumento="segundo")
+                               variables={"n_aumento": "segundo", "direccion": "Calle 1", "importe": "1.000",
+                                          "periodo": "Enero 2027"})
         self.assertIn("Llegamos a tu segundo aumento de Calle 1: $1.000 (Enero 2027)", d["TEXTO_RECIBO"])
 
     def test_texto_con_llaves_desconocidas_queda_igual(self):

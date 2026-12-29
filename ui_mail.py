@@ -216,6 +216,9 @@ def enviar_recibo_ui(parent, recibo):
         QMessageBox.warning(parent, config.APP_TITULO, "Primero configurá la cuenta de mail (menú Mail → "
                                                        "Configuración del mail).")
         return False
+    if recibo.get("anulado"):
+        QMessageBox.information(parent, config.APP_TITULO, "Este recibo está anulado: no se puede mandar.")
+        return False
     if not recibo.get("alquiler_id"):
         QMessageBox.information(parent, config.APP_TITULO, "Este es un recibo en blanco: no está vinculado a un "
                                                            "alquiler, así que no tiene a quién enviarse.")
@@ -254,6 +257,9 @@ def enviar_varios_ui(parent, recibos):
         return set()
     plan, omitidos = [], []
     for r in recibos:
+        if r.get("anulado"):
+            omitidos.append(f"N° {r['numero']}: está anulado")
+            continue
         if not r.get("alquiler_id"):
             omitidos.append(f"N° {r['numero']}: es un recibo en blanco")
             continue

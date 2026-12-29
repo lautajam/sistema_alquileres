@@ -13,7 +13,7 @@ from datetime import date
 
 from PySide6.QtCore import QSettings, QTimer, Qt
 from PySide6.QtGui import QAction, QFont, QKeySequence, QPixmap, QShortcut
-from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QPushButton,
+from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QPushButton,
                                QTabWidget, QVBoxLayout, QWidget)
 
 import alquileres as A
@@ -28,7 +28,7 @@ import recibo
 import correo
 import estilo
 from ui_comun import abrir_archivo
-from ui_mail import DialogoPlantillaMail, DialogoSMTP, VentanaRegistroEnvios, enviar_recibo_ui
+from ui_mail import DialogoPlantillaMail, DialogoSMTP, VentanaRegistroEnvios, enviar_recibo_ui, enviar_varios_ui
 from ui_maestro import VentanaControlMaestro, pedir_maestro
 from utils import mes_actual, periodo_texto, plural
 from ui_alquileres import PestanaAlquileres
@@ -36,8 +36,9 @@ from ui_aumentos import DialogoAvisoAumentos, PestanaAumentos
 from ui_base import ESTADO, _ESTILO_AVISO, periodo_a_qdate
 from ui_config import DialogoInmobiliaria, DialogoTextosRecibo
 from ui_indices import DialogoProgreso, HiloIndices, PestanaIndices
+from ui_inicio import DialogoAvisoVencimientos, PestanaInicio
 from ui_planilla import PestanaPlanilla
-from ui_recibos import DialogoRecibo, DialogoReciboManual, PestanaRecibos
+from ui_recibos import DialogoRecibo, DialogoRecibosDelMes, DialogoReciboManual, PestanaRecibos
 
 
 logger = logging.getLogger(__name__)
@@ -51,12 +52,13 @@ class App(QMainWindow):
         self.resize(1280, 740)
         self.setFont(QFont("Segoe UI", 10))
         self.tabs = QTabWidget()
+        self.t_ini = PestanaInicio(self)
         self.t_alq = PestanaAlquileres(self)
         self.t_aum = PestanaAumentos(self)
         self.t_pla = PestanaPlanilla(self)
         self.t_ind = PestanaIndices(self)
         self.t_rec = PestanaRecibos(self)
-        for w, nombre in ((self.t_alq, "Alquileres"), (self.t_aum, "Aumentos"),
+        for w, nombre in ((self.t_ini, "Inicio"), (self.t_alq, "Alquileres"), (self.t_aum, "Aumentos"),
                           (self.t_pla, "Planilla"),
                           (self.t_ind, "Índices"), (self.t_rec, "Recibos")):
             self.tabs.addTab(w, nombre)
@@ -100,8 +102,35 @@ class App(QMainWindow):
         self._restaurar_ventana()
         self.refrescar()
         self._aviso_pendiente = True          # el aviso de aumentos sale una vez, al abrir
+        self._mes_visto = mes_actual()
+        self._reloj = QTimer(self)            # si la app queda abierta de un mes a otro, se actualiza sola
+        self._reloj.timeout.connect(self._control_cambio_de_mes)
+        self._reloj.start(10 * 60 * 1000)
         if not self._sincronizacion_al_abrir():
             QTimer.singleShot(300, self._aviso_aumentos)
+        QTimer.singleShot(500, self._aviso_copia_backup)
+
+    def _control_cambio_de_mes(self):
+        """Cada tanto mira si cambió el mes: si pasó, baja los índices y vuelve a avisar de los aumentos."""
+        if mes_actual() == self._mes_visto:
+            return
+        self._mes_visto = mes_actual()
+        logger.info("Cambió el mes con la app abierta: %s", self._mes_visto)
+        self.t_aum.mes.setDate(periodo_a_qdate(self._mes_visto))
+        self._aviso_pendiente = True
+        self.refrescar()
+        self.statusBar().showMessage(f"Empezó {periodo_texto(self._mes_visto).title()}: se actualizaron los datos.", 10000)
+        if not self._sincronizacion_al_abrir():
+            QTimer.singleShot(300, self._aviso_aumentos)
+
+    def _aviso_copia_backup(self):
+        """Si la última copia del backup a la otra carpeta falló, lo dice (no corta nada, pero hay que enterarse)."""
+        error = backup.error_copia()
+        if error:
+            self.statusBar().showMessage("No se pudo copiar el backup a la otra carpeta: " + error, 20000)
+
+    def ir_a(self, pestana):
+        self.tabs.setCurrentWidget(pestana)
 
     # --- ventana: tamaño, posición y última pestaña se recuerdan ---
 
@@ -114,7 +143,7 @@ class App(QMainWindow):
             geometria = s.value("geometria")
             if geometria is not None:
                 self.restoreGeometry(geometria)
-            pestana = int(s.value("pestana", 0))
+            pestana = int(s.value("pestana_v2", 0))
             if 0 <= pestana < self.tabs.count():
                 self.tabs.setCurrentIndex(pestana)
         except Exception:
@@ -124,7 +153,7 @@ class App(QMainWindow):
         try:
             s = self._ajustes()
             s.setValue("geometria", self.saveGeometry())
-            s.setValue("pestana", self.tabs.currentIndex())
+            s.setValue("pestana_v2", self.tabs.currentIndex())
             s.sync()
         except Exception:
             logger.exception("No se pudo guardar el tamaño de la ventana")
@@ -180,13 +209,23 @@ class App(QMainWindow):
             return
         self._aviso_pendiente = False
         filas = A.aumentos_del_mes(mes_actual())          # los ya aplicados (con OK) dejan de figurar
+        if filas:
+            d = DialogoAvisoAumentos(self, filas)
+            d.exec()
+            if d.ir_a_aumentos:
+                self.t_aum.mes.setDate(periodo_a_qdate(mes_actual()))
+                self.tabs.setCurrentWidget(self.t_aum)
+        self._aviso_vencimientos()
+
+    def _aviso_vencimientos(self):
+        """Popup al abrir: contratos que vencen en los próximos 90 días (o ya vencieron). Sin ninguno, no sale."""
+        filas = A.contratos_por_vencer(90)
         if not filas:
             return
-        d = DialogoAvisoAumentos(self, filas)
+        d = DialogoAvisoVencimientos(self, filas)
         d.exec()
-        if d.ir_a_aumentos:
-            self.t_aum.mes.setDate(periodo_a_qdate(mes_actual()))
-            self.tabs.setCurrentWidget(self.t_aum)
+        if d.ir_a_alquileres:
+            self.tabs.setCurrentWidget(self.t_alq)
 
     def sincronizar_indices(self, manual=False):
         if getattr(self, "_hilo", None) and self._hilo.isRunning():
@@ -224,7 +263,8 @@ class App(QMainWindow):
         m = self.menuBar().addMenu("Archivo")
         for item in (("Control maestro...", self.control_maestro), ("Datos de la inmobiliaria...", self.config_inmo),
                      ("Textos del recibo...", self.config_textos), None,
-                     ("Crear backup ahora", self.hacer_backup), ("Restaurar backup...", self.restaurar_backup), None,
+                     ("Crear backup ahora", self.hacer_backup), ("Restaurar backup...", self.restaurar_backup),
+                     ("Carpeta extra para copiar los backups...", self.carpeta_backups), None,
                      ("Abrir carpeta de recibos", self.abrir_recibos), None, ("Salir", self.close)):
             if item is None:
                 m.addSeparator()
@@ -255,7 +295,11 @@ class App(QMainWindow):
         naranja = '<span style="background-color:#78350f;color:#fde68a;">&nbsp;Naranja&nbsp;</span>'
         gris = '<span style="background-color:#20242d;color:#7b8190;">&nbsp;Gris&nbsp;</span>'
         indices_txt = "".join(f"<li><b>{n}</b>: {c['desc']}</li>" for n, c in indices.INDICES.items())
-        QMessageBox.information(self, "Ayuda", f"""<h3>Alquileres</h3>
+        QMessageBox.information(self, "Ayuda", f"""<h3>Inicio</h3>
+<p>Resumen del mes: aumentos pendientes, recibos hechos (X de Y), contratos que vencen en los próximos 90 días
+({naranja} los de los próximos 60, {rojo} los que ya vencieron) y el total a cobrar. Desde acá se hacen de una vez
+los recibos del mes.</p>
+<h3>Alquileres</h3>
 <p>{naranja} el alquiler ya tiene un aumento para hacer (se ve en la pestaña Aumentos).<br>
 {gris} alquiler terminado: no tiene aumentos ni recibos hasta que se renueve; queda siempre al final de la lista.</p>
 <h3>Aumentos</h3>
@@ -263,6 +307,9 @@ class App(QMainWindow):
 <h3>Planilla</h3>
 <p>{verde} recibo hecho (doble clic en un mes para tildarlo o destildarlo) · {rojo} último mes del contrato ·
 <b>__</b> monto todavía sin definir · – fuera del contrato · {gris} alquiler terminado.</p>
+<h3>Recibos</h3>
+<p>{verde} enviado por mail · {naranja} enviado solo a algunas direcciones · {rojo} falló el envío ·
+{gris} recibo ANULADO (conserva su número y el PDF lleva el sello).</p>
 <h3>Índices</h3><ul>{indices_txt}</ul>""")
 
     def acerca_de(self):
@@ -275,7 +322,7 @@ class App(QMainWindow):
     def _mensaje_aumentos(self):
         """Pestaña Aumentos con la cantidad pendiente y aviso en la barra de abajo (se borra si no queda ninguno)."""
         n = len(A.aumentos_del_mes(mes_actual()))
-        self.tabs.setTabText(1, f"Aumentos ({n})" if n else "Aumentos")
+        self.tabs.setTabText(self.tabs.indexOf(self.t_aum), f"Aumentos ({n})" if n else "Aumentos")
         if n:
             self.statusBar().showMessage(f"Hay {plural(n, 'aumento')} este mes o {'atrasado' if n == 1 else 'atrasados'}: "
                                          "mirá la pestaña Aumentos.")
@@ -283,7 +330,7 @@ class App(QMainWindow):
             self.statusBar().clearMessage()
 
     def refrescar(self):
-        for w in (self.t_alq, self.t_aum, self.t_pla, self.t_ind, self.t_rec):
+        for w in (self.t_ini, self.t_alq, self.t_aum, self.t_pla, self.t_ind, self.t_rec):
             w.refrescar()
         self._mensaje_aumentos()
 
@@ -308,7 +355,7 @@ class App(QMainWindow):
                                   periodo_texto=periodo_texto(r["periodo"]), importe=r["importe"],
                                   recibi_de=r["recibi_de"], con_datos_inmobiliaria=r["con_inmo"],
                                   texto=A.texto_del_mes(alquiler, r["periodo"], inmo),
-                                  n_aumento=A.texto_n_aumento(alquiler, r["periodo"]))
+                                  variables=A.variables_texto(alquiler, r["periodo"], inmo, r["importe"]))
 
     def _datos_manual(self, r, numero):
         a = {"direccion": r["direccion"], "inquilino": r["inquilino"], "propietario": r["propietario"],
@@ -357,22 +404,56 @@ class App(QMainWindow):
                 self, config.APP_TITULO, f"Ya hay un recibo (N° {previo['numero']}) de {periodo_texto(r['periodo']).title()} "
                 "para este alquiler. ¿Emitir otro?") != QMessageBox.Yes:
             return
-        numero = A.siguiente_numero()
-        datos = self._datos_recibo(alquiler, r, numero)
-        ruta = self._ruta_pdf(numero, r["periodo"], alquiler["direccion"])
         try:
-            pdf_generator.generar_pdf_recibo(datos, ruta)
+            numero, ruta = self._emitir(alquiler, r)
         except Exception as e:
             logger.exception("Error generando el recibo")
             return QMessageBox.critical(self, config.APP_TITULO, f"No se pudo generar el recibo:\n{e}")
-        A.registrar_recibo(numero, alquiler["id"], date.today().isoformat(), r["periodo"], alquiler["inquilino"],
-                           alquiler["direccion"], r["importe"], ruta)
         self.refrescar()
         abrir_archivo(ruta)
         if correo.existe_smtp() and correo.direcciones_de(alquiler["id"]):
-            nuevo = next(x for x in A.recibos(alquiler["id"]) if x["numero"] == numero)
+            nuevo = A.obtener_recibo(numero)
             if QMessageBox.question(self, config.APP_TITULO, "¿Enviar este recibo por mail ahora?") == QMessageBox.Yes:
                 enviar_recibo_ui(self, nuevo)
+
+    def _emitir(self, alquiler, r):
+        """Genera el PDF del recibo de un alquiler, lo registra y devuelve (número, ruta). Lanza excepción si falla."""
+        numero = A.siguiente_numero()
+        ruta = self._ruta_pdf(numero, r["periodo"], alquiler["direccion"])
+        pdf_generator.generar_pdf_recibo(self._datos_recibo(alquiler, r, numero), ruta)
+        A.registrar_recibo(numero, alquiler["id"], date.today().isoformat(), r["periodo"], alquiler["inquilino"],
+                           alquiler["direccion"], r["importe"], ruta)
+        return numero, ruta
+
+    def recibos_del_mes(self):
+        """Hace de una vez los recibos de un mes (de todos los alquileres o de los elegidos) y, si se quiere, los manda."""
+        d = DialogoRecibosDelMes(self)
+        if d.exec() != QDialog.Accepted:
+            return
+        r = d.resultado
+        if not self._confirmar_sin_datos_inmo(True):
+            return
+        hechos, fallos = [], []
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            for alquiler, importe in r["items"]:
+                try:
+                    numero, _ruta = self._emitir(alquiler, dict(periodo=r["periodo"], importe=importe,
+                                                                recibi_de=alquiler["inquilino"], con_inmo=True))
+                    hechos.append(A.obtener_recibo(numero))
+                except Exception as e:
+                    logger.exception("Error generando el recibo de %s", alquiler["direccion"])
+                    fallos.append(f"{alquiler['direccion']}: {e}")
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.refrescar()
+        texto = f"Se hicieron {plural(len(hechos), 'recibo')} de {periodo_texto(r['periodo']).title()}."
+        if fallos:
+            texto += "\n\nNo se pudieron hacer:\n" + "\n".join(fallos)
+        QMessageBox.information(self, config.APP_TITULO, texto)
+        if hechos and r["mandar"]:
+            enviar_varios_ui(self, hechos)
+            self.refrescar()
 
     def recibo_manual(self):
         """Recibo con algunos datos cargados y el resto en blanco. Toma el número que sigue en la numeración."""
@@ -391,7 +472,8 @@ class App(QMainWindow):
             logger.exception("Error generando el recibo manual")
             return QMessageBox.critical(self, config.APP_TITULO, f"No se pudo generar el recibo:\n{e}")
         A.registrar_recibo(numero, None, date.today().isoformat(), "", r["inquilino"],
-                           r["direccion"] or "(recibo manual)", r["importe"] or 0, ruta)
+                           r["direccion"] or "(recibo manual)", r["importe"] or 0, ruta,
+                           periodo_texto=r["periodo"], tipo="manual")
         self.refrescar()
         abrir_archivo(ruta)
 
@@ -411,7 +493,7 @@ class App(QMainWindow):
         except Exception as e:
             logger.exception("Error generando el recibo en blanco")
             return QMessageBox.critical(self, config.APP_TITULO, f"No se pudo generar el recibo:\n{e}")
-        A.registrar_recibo(numero, None, date.today().isoformat(), "", "", "(recibo en blanco)", 0, ruta)
+        A.registrar_recibo(numero, None, date.today().isoformat(), "", "", "(recibo en blanco)", 0, ruta, tipo="blanco")
         self.refrescar()
         abrir_archivo(ruta)
 
@@ -428,9 +510,36 @@ class App(QMainWindow):
 
     def hacer_backup(self):
         try:
-            QMessageBox.information(self, config.APP_TITULO, f"Backup creado:\n{backup.crear()}")
+            ruta = backup.crear()
         except Exception as e:
-            QMessageBox.critical(self, config.APP_TITULO, f"No se pudo crear el backup:\n{e}")
+            return QMessageBox.critical(self, config.APP_TITULO, f"No se pudo crear el backup:\n{e}")
+        extra = ""
+        if backup.carpeta_copia():
+            extra = (f"\n\nNo se pudo copiar a {backup.error_copia()}" if backup.error_copia()
+                     else f"\n\nTambién se copió a:\n{backup.carpeta_copia()}")
+        QMessageBox.information(self, config.APP_TITULO, f"Backup creado:\n{ruta}{extra}")
+
+    def carpeta_backups(self):
+        """Carpeta extra (pendrive, Drive, OneDrive...) donde se copia cada backup además de la carpeta backups/."""
+        if not pedir_maestro(self, "cambiar la carpeta extra de los backups"):
+            return
+        actual = backup.carpeta_copia()
+        caja = QMessageBox(QMessageBox.Question, config.APP_TITULO,
+                           "Cada backup se copia además a otra carpeta (un pendrive, Drive, OneDrive...).\n\n"
+                           f"Carpeta actual: {actual or 'ninguna'}", parent=self)
+        elegir = caja.addButton("Elegir carpeta...", QMessageBox.AcceptRole)
+        sacar = caja.addButton("No copiar más", QMessageBox.DestructiveRole) if actual else None
+        caja.addButton("Cancelar", QMessageBox.RejectRole)
+        caja.exec()
+        if caja.clickedButton() is elegir:
+            ruta = QFileDialog.getExistingDirectory(self, "Carpeta donde copiar los backups", actual or "")
+            if ruta:
+                A.set_preferencia("backup_copia", ruta)
+                A.set_preferencia("backup_copia_error", "")
+                QMessageBox.information(self, config.APP_TITULO, f"Desde ahora cada backup también se copia a:\n{ruta}")
+        elif sacar is not None and caja.clickedButton() is sacar:
+            A.set_preferencia("backup_copia", "")
+            A.set_preferencia("backup_copia_error", "")
 
     def restaurar_backup(self):
         if not pedir_maestro(self, "restaurar un backup"):

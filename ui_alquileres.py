@@ -29,6 +29,7 @@ class DialogoAlquiler(QDialog):
         self.setWindowTitle("Editar alquiler" if alquiler else "Nuevo alquiler")
         self.setMinimumWidth(520)
         a = alquiler or {}
+        self._id = a.get("id")
         raiz = QVBoxLayout(self)
         aviso = QFormLayout()
         aviso_sin_internet(aviso)
@@ -114,7 +115,7 @@ class DialogoAlquiler(QDialog):
         fr.addRow(QLabel("Textos del recibo de este alquiler (vacío = se usa el de la inmobiliaria, Archivo → Textos del recibo):"))
         self.textos = textos_con_selector(fr, "Texto de:", [(col, titulo, a.get(col, ""))
                                                             for _t, titulo, col, _c in A.TEXTOS_RECIBO], 70,
-                                          variables=("direccion", "inquilino", "propietario", "periodo", "importe", "n_aumento"))
+                                          variables=A.VARIABLES_TEXTO)
         pestanas.addTab(r, "Recibo")
 
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -141,6 +142,13 @@ class DialogoAlquiler(QDialog):
             A._validar(d)
         except ValueError as e:
             return QMessageBox.warning(self, config.APP_TITULO, str(e))
+        otro = A.direccion_repetida(d["direccion"], self._id)
+        if otro and QMessageBox.question(
+                self, config.APP_TITULO, f"Ya hay un alquiler cargado en «{otro['direccion']}» (inquilino: "
+                f"{otro['inquilino']}{', terminado' if not otro['activo'] else ''}).\n\n"
+                "Si es una renovación, usá «Renovar contrato» en lugar de cargarlo de nuevo.\n\n¿Cargarlo igual?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
         emails = {c: w.text().strip() for c, w in self.mail.items()}
         malos = [v for v in emails.values() if v and not correo.es_email_valido(v)]
         if malos:
@@ -255,6 +263,7 @@ class PestanaAlquileres(QWidget):
                         "Monto actual", "Próx. aumento", "Vence contrato", "Estado"], estirar=(0, 1, 2),
                        vacio="Todavía no hay alquileres: tocá «Nuevo» para cargar el primero.")
         b = botones(barra, (("Nuevo", self.nuevo), ("Editar", self.editar), ("Generar recibo", self.generar_recibo),
+                            ("Recibos del mes...", app.recibos_del_mes),
                             ("Recibo manual...", app.recibo_manual), ("Recibo en blanco", app.recibo_en_blanco),
                             ("Historial de aumentos", self.historial), ("Terminar contrato", self.terminar),
                             ("Renovar contrato...", self.renovar)), primario=("Generar recibo",))

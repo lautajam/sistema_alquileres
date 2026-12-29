@@ -12,22 +12,25 @@ Tablas (ver db.py):
     mail_copia        mail de copia (CC) en cada envío, activable
     mails_enviados    un renglón por cada envío (destinatario, fecha, resultado)
 
-El mail sale "de" la propia cuenta SMTP configurada: la mayoría de los servidores (Gmail incluido) exige que el
-remitente sea esa cuenta.
+El mail sale "de" la propia cuenta SMTP configurada (la mayoría de los servidores, Gmail incluido, exige que el
+remitente sea esa cuenta), con el nombre de la inmobiliaria como remitente, y las respuestas van al mail de la
+inmobiliaria si lo tiene cargado.
 """
 
 import logging
 import os
 import re
 import smtplib
+import socket
+import ssl
 import string
 from datetime import datetime
 from email.message import EmailMessage
+from email.utils import formataddr
 
 import alquileres
 import db
 import secreto
-from utils import fmt_pesos, periodo_texto
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +43,7 @@ PROVEEDORES = {"Gmail": ("smtp.gmail.com", "587", "STARTTLS"),
                "Yahoo": ("smtp.mail.yahoo.com", "587", "STARTTLS")}
 
 # Variables que se pueden usar en el asunto y el cuerpo del mail.
-VARIABLES = ("direccion", "inquilino", "propietario", "periodo", "importe", "numero", "n_aumento")
+VARIABLES = alquileres.VARIABLES_TEXTO + ("numero",)
 ASUNTO_DEFECTO = "Recibo de alquiler {direccion} - {periodo}"
 CUERPO_DEFECTO = (
     "Enviamos el recibo del alquiler de {direccion} correspondiente a {periodo}, por un importe de ${importe}.\n\n"
@@ -146,8 +149,8 @@ def probar_conexion(smtp):
         con.quit()
         return True, "Conexión correcta."
     except Exception as e:
-        logger.warning("Fallo al probar la conexión SMTP (servidor=%s): %s", smtp.get("servidor"), e)
-        return False, str(e)
+        logger.warning("Fallo al probar la conexión SMTP (servidor=%s): %r", smtp.get("servidor"), e)
+        return False, explicar_error(e)
 
 
 # ---------------------------------------------------------------------------
@@ -229,15 +232,11 @@ def set_mensajes_especiales(textos):
 def construir_mensaje(recibo, alquiler=None):
     """(asunto, cuerpo) para un renglón de la tabla recibos, con el texto configurado."""
     alquiler = alquiler or {}
-    variables = {
-        "direccion": recibo.get("direccion", ""),
-        "inquilino": recibo.get("inquilino", ""),
-        "propietario": alquiler.get("propietario", ""),
-        "periodo": periodo_texto(recibo["periodo"]).title() if recibo.get("periodo") else "",
-        "importe": fmt_pesos(recibo.get("importe") or 0),
-        "numero": recibo["numero"],
-        "n_aumento": alquileres.texto_n_aumento(alquiler, recibo.get("periodo")) if alquiler.get("inicio") else "",
-    }
+    variables = alquileres.variables_texto(dict(alquiler, direccion=recibo.get("direccion", ""),
+                                                inquilino=recibo.get("inquilino", "")),
+                                           recibo.get("periodo"), alquileres.get_inmobiliaria(),
+                                           recibo.get("importe") or 0)
+    variables["numero"] = recibo["numero"]
     asunto, cuerpo = get_plantilla()
     if alquiler.get("inicio") and recibo.get("periodo"):
         tipo = alquileres.tipo_de_mes(alquiler, recibo["periodo"])
@@ -250,11 +249,49 @@ def construir_mensaje(recibo, alquiler=None):
 # Envío
 # ---------------------------------------------------------------------------
 
+def explicar_error(e):
+    """Traduce el error técnico de un envío a una frase en castellano que diga qué revisar."""
+    if isinstance(e, smtplib.SMTPAuthenticationError):
+        return ("El servidor no aceptó el usuario o la contraseña. Revisá la configuración del mail "
+                "(Gmail y Outlook piden una «contraseña de aplicación», no la contraseña común).")
+    if isinstance(e, smtplib.SMTPRecipientsRefused):
+        return "El servidor rechazó la dirección de destino: revisá que el mail esté bien escrito."
+    if isinstance(e, smtplib.SMTPSenderRefused):
+        return "El servidor no permite mandar desde esa cuenta. Revisá el usuario de la configuración del mail."
+    if isinstance(e, smtplib.SMTPDataError):
+        return "El servidor no aceptó el mensaje (puede ser por el tamaño del PDF o porque lo tomó como spam)."
+    if isinstance(e, smtplib.SMTPServerDisconnected):
+        return "El servidor cortó la conexión. Probá de nuevo; si sigue pasando, revisá el puerto y la seguridad."
+    if isinstance(e, (socket.timeout, TimeoutError)):
+        return "El servidor tardó demasiado en responder. Revisá la conexión a internet y el puerto."
+    if isinstance(e, socket.gaierror):
+        return "No se encontró el servidor de mail. Revisá el nombre del servidor y la conexión a internet."
+    if isinstance(e, ConnectionRefusedError):
+        return "El servidor rechazó la conexión. Revisá el puerto y la seguridad (SSL o STARTTLS)."
+    if isinstance(e, ssl.SSLError):
+        return "Falló la conexión segura con el servidor. Probá cambiar la seguridad (SSL o STARTTLS) o el puerto."
+    if isinstance(e, ValueError) and "puerto" in str(e).lower() or "invalid literal" in str(e):
+        return "El puerto de la configuración del mail no es un número válido."
+    if isinstance(e, smtplib.SMTPException):
+        return f"El servidor de mail respondió con un error: {e}"
+    if isinstance(e, OSError):
+        return "No se pudo conectar con el servidor de mail. Revisá la conexión a internet."
+    return f"No se pudo mandar el mail ({e})"
+
+
+def _encabezados(msg, smtp, destinatario):
+    """Remitente con el nombre de la inmobiliaria; las respuestas van al mail de la inmobiliaria (si tiene)."""
+    inmo = alquileres.get_inmobiliaria()
+    msg["From"] = formataddr((inmo.get("nombre", "").strip(), smtp["usuario"]))
+    if es_email_valido(inmo.get("email")):
+        msg["Reply-To"] = inmo["email"].strip()
+    msg["To"] = destinatario
+
+
 def enviar_mail(smtp, destinatario, asunto, cuerpo, ruta_adjunto, cc=None):
     """Manda un mail con el PDF adjunto. Devuelve (ok, mensaje_de_error_o_None)."""
     msg = EmailMessage()
-    msg["From"] = smtp["usuario"]
-    msg["To"] = destinatario
+    _encabezados(msg, smtp, destinatario)
     if cc and es_email_valido(cc) and cc.strip().lower() != destinatario.strip().lower():
         msg["Bcc"] = cc.strip()          # copia oculta: el inquilino y el propietario no la ven
     msg["Subject"] = asunto
@@ -272,14 +309,14 @@ def enviar_mail(smtp, destinatario, asunto, cuerpo, ruta_adjunto, cc=None):
             con.quit()
         return True, None
     except Exception as e:
-        return False, str(e)
+        logger.warning("Fallo al enviar a %s: %r", destinatario, e)
+        return False, explicar_error(e)
 
 
 def enviar_prueba(smtp, destinatario):
     """Manda un mail de prueba (sin adjunto) para comprobar la configuración. Devuelve (ok, mensaje_de_error_o_None)."""
     msg = EmailMessage()
-    msg["From"] = smtp["usuario"]
-    msg["To"] = destinatario
+    _encabezados(msg, smtp, destinatario)
     msg["Subject"] = "Prueba de envío - Sistema de Alquileres"
     msg.set_content("Este es un mail de prueba: la configuración del mail funciona correctamente.")
     try:
@@ -290,7 +327,8 @@ def enviar_prueba(smtp, destinatario):
             con.quit()
         return True, None
     except Exception as e:
-        return False, str(e)
+        logger.warning("Fallo al mandar el mail de prueba: %r", e)
+        return False, explicar_error(e)
 
 
 def registrar_envio(recibo, destinatario, ok, detalle=""):
@@ -302,6 +340,8 @@ def registrar_envio(recibo, destinatario, ok, detalle=""):
 
 def reenviar(recibo, destinatario, cc=None, alquiler=None):
     """Manda (o vuelve a mandar) el recibo a una dirección. Queda registrado. Devuelve (ok, detalle)."""
+    if recibo.get("anulado"):
+        return False, "El recibo está anulado: no se puede mandar."
     if not existe_smtp():
         return False, "No hay una configuración de mail cargada (Mail → Configuración del mail)."
     ruta = recibo.get("archivo") or ""

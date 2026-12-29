@@ -8,7 +8,7 @@ Pestaña Planilla: los pagos del año, mes por mes.
 from datetime import date
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import QHBoxLayout, QHeaderView, QLabel, QMessageBox, QVBoxLayout, QWidget
 
 import alquileres as A
@@ -60,7 +60,8 @@ class PestanaPlanilla(QWidget):
         anio = self.anio.currentData()
         datos = A.listar(False)
         self._ids = [a["id"] for a in datos]
-        self.t.setRowCount(len(datos))
+        self.t.setRowCount(len(datos) + 2)             # + las dos filas de totales
+        totales, cobrados = [0.0] * 13, [0.0] * 13
         for i, a in enumerate(datos):
             terminado = not a["activo"]
             gris = "#d9d9d9" if terminado else None
@@ -86,11 +87,34 @@ class PestanaPlanilla(QWidget):
                     # en pantalla, en pesos enteros para que entre en la columna (el valor exacto está en el globito)
                     it = celda(fmt_pesos(round(m)) if m is not None else "__", True, color or gris)
                     if m is not None:
+                        totales[n] += m
+                        if mes in pagados:
+                            cobrados[n] += m
                         it.setToolTip("$ " + fmt_pesos(m))
                     if mes == vence:
                         it.setToolTip("Último mes del contrato" + (f" · $ {fmt_pesos(m)}" if m is not None else ""))
                     self.t.setItem(i, 1 + n, it)
+        if datos:
+            for k, (nombre, valores) in enumerate((("TOTAL DEL MES", totales), ("Recibos hechos", cobrados))):
+                fila = len(datos) + k
+                self.t.setItem(fila, 0, celda(nombre, color="#c6efce" if k else None))
+                self.t.setItem(fila, 1, celda("", color="#c6efce" if k else None))
+                self.t.item(fila, 0).setFont(self._negrita())
+                for n in range(1, 13):
+                    it = celda(fmt_pesos(round(valores[n])) if valores[n] else "-", True, "#c6efce" if k else None)
+                    it.setFont(self._negrita())
+                    if valores[n]:
+                        it.setToolTip("$ " + fmt_pesos(valores[n]))
+                    self.t.setItem(fila, 1 + n, it)
+        else:
+            self.t.setRowCount(0)
         self.t._vacio.actualizar()
+
+    @staticmethod
+    def _negrita():
+        f = QFont()
+        f.setBold(True)
+        return f
 
     def _tildar_mes(self, fila, columna):
         """Doble clic en un mes: marca o desmarca «recibo hecho» (el verde de la planilla)."""

@@ -16,6 +16,7 @@ import alquileres as A
 import config
 from ui_comun import aceptar_cancelar, botones, textos_con_selector
 from ui_base import aviso_sin_internet
+from utils import guardar_logo
 
 
 logger = logging.getLogger(__name__)
@@ -81,9 +82,7 @@ class DialogoInmobiliaria(QDialog):
             if self._quitar and os.path.isfile(config.LOGO_PNG):
                 os.remove(config.LOGO_PNG)
             elif self._logo_nuevo:
-                from PIL import Image
-                os.makedirs(config.CONFIG_DIR, exist_ok=True)
-                Image.open(self._logo_nuevo).convert("RGBA").save(config.LOGO_PNG)
+                guardar_logo(self._logo_nuevo, config.LOGO_PNG)
         except Exception as e:
             logger.exception("No se pudieron guardar los datos de la inmobiliaria")
             return QMessageBox.warning(self, config.APP_TITULO, f"No se pudo guardar:\n{e}")
@@ -103,7 +102,7 @@ class DialogoTextosRecibo(QDialog):
                         "va ese texto; en los demás meses va el texto común. Vacío = no se imprime nada."))
         self.textos = textos_con_selector(f, "Texto de:", [(clave, titulo, d.get(clave, ""))
                                                            for _t, titulo, _col, clave in A.TEXTOS_RECIBO],
-                                          variables=("direccion", "inquilino", "propietario", "periodo", "importe", "n_aumento"))
+                                          variables=A.VARIABLES_TEXTO)
         aceptar_cancelar(f, self._ok, self.reject)
 
     def _ok(self):

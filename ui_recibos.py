@@ -16,6 +16,7 @@ import alquileres as A
 import config
 import correo
 from ui_comun import ItemOrden, Poblando, aceptar_cancelar, abrir_archivo, botones, buscador, celda, tabla
+from ui_maestro import pedir_maestro
 from ui_mail import enviar_varios_ui
 from utils import a_float, fmt_fecha, fmt_pesos, mes_actual, periodo_texto, plural
 from ui_base import aviso_sin_internet, qdate_a_periodo, selector_mes
@@ -164,6 +165,94 @@ class DialogoReciboManual(QDialog):
             self.parent().vista_previa_manual(r)
 
 
+class DialogoRecibosDelMes(QDialog):
+    """Elegir de qué alquileres hacer el recibo de un mes (y si se mandan por mail al terminar)."""
+
+    def __init__(self, parent, periodo=None):
+        super().__init__(parent)
+        self.resultado = None
+        self.setWindowTitle("Recibos del mes")
+        self.resize(780, 560)
+        lay = QVBoxLayout(self)
+        fila = QHBoxLayout()
+        fila.addWidget(QLabel("Mes que se cobra:"))
+        self.mes = selector_mes(periodo)
+        fila.addWidget(self.mes)
+        fila.addStretch(1)
+        botones(fila, (("Tildar todos", lambda: self._tildar(True)), ("Destildar todos", lambda: self._tildar(False))))
+        lay.addLayout(fila)
+        self.t = tabla(["Hacer", "Dirección", "Inquilino", "Importe", "Estado"], estirar=(1, 2),
+                       vacio="No hay alquileres con contrato vigente en ese mes.")
+        self.t.horizontalHeader().setSortIndicatorShown(False)
+        self.t.itemChanged.connect(self._contar)
+        lay.addWidget(self.t)
+        self.mail = QCheckBox("Mandarlos por mail al terminar (a los que tengan mails cargados)")
+        self.mail.setEnabled(correo.existe_smtp())
+        if not correo.existe_smtp():
+            self.mail.setToolTip("Primero configurá la cuenta de mail (menú Mail → Configuración del mail).")
+        lay.addWidget(self.mail)
+        self.info = QLabel()
+        lay.addWidget(self.info)
+        sub = QFormLayout()
+        aceptar_cancelar(sub, self._ok, self.reject)
+        lay.addLayout(sub)
+        self.mes.dateChanged.connect(self._cargar)
+        self._cargar()
+
+    def _periodo(self):
+        return qdate_a_periodo(self.mes.date())
+
+    def _cargar(self):
+        periodo = self._periodo()
+        emitidos = A.recibos_del_periodo(periodo)
+        self.filas = A.estado_del_mes(periodo)
+        self.t.blockSignals(True)
+        self.t.setRowCount(len(self.filas))
+        for i, e in enumerate(self.filas):
+            a = e["alquiler"]
+            if a["id"] in emitidos or e["hecho"]:
+                estado, color, hacer = "Ya tiene recibo", "#c6efce", False
+            elif e["monto"] is None:
+                estado, color, hacer = "Falta definir el monto (aplicá el aumento)", "#ffeb9c", None
+            else:
+                estado, color, hacer = "Falta hacer", None, True
+            casilla = ItemOrden()
+            casilla.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled if hacer is not None else Qt.NoItemFlags)
+            casilla.setCheckState(Qt.Checked if hacer else Qt.Unchecked)
+            self.t.setItem(i, 0, casilla)
+            self.t.setItem(i, 1, celda(a["direccion"], color=color))
+            self.t.setItem(i, 2, celda(a["inquilino"], color=color))
+            self.t.setItem(i, 3, celda("$ " + fmt_pesos(e["monto"]) if e["monto"] is not None else "-", True, color))
+            self.t.setItem(i, 4, celda(estado, color=color))
+        self.t.blockSignals(False)
+        self.t._vacio.actualizar()
+        self._contar()
+
+    def _tildar(self, marcar):
+        self.t.blockSignals(True)
+        for i, e in enumerate(self.filas):
+            it = self.t.item(i, 0)
+            if it.flags() & Qt.ItemIsUserCheckable:
+                it.setCheckState(Qt.Checked if marcar else Qt.Unchecked)
+        self.t.blockSignals(False)
+        self._contar()
+
+    def _elegidos(self):
+        return [e for i, e in enumerate(self.filas) if self.t.item(i, 0).checkState() == Qt.Checked]
+
+    def _contar(self, *_):
+        n = len(self._elegidos())
+        self.info.setText(f"{plural(n, 'recibo')} para hacer.")
+
+    def _ok(self):
+        elegidos = self._elegidos()
+        if not elegidos:
+            return QMessageBox.information(self, config.APP_TITULO, "Tildá al menos un alquiler.")
+        self.resultado = dict(periodo=self._periodo(), items=[(e["alquiler"], e["monto"]) for e in elegidos],
+                              mandar=self.mail.isChecked())
+        self.accept()
+
+
 def _estado_envio(info, direcciones):
     """Texto de la columna Mail según lo que se mandó (info de correo.estado_envios) y las direcciones de hoy."""
     ok = info["ok"] if info else set()
@@ -204,9 +293,24 @@ class PestanaRecibos(QWidget):
         self.buscar = buscador(self.t, "Buscar recibo...")
         barra.addWidget(self.buscar)
         botones(barra, (("Abrir PDF", self.abrir), ("Reenviar tildados a otra dirección...", self.reenviar)))
+        botones(barra, (("Anular recibo", self.anular),), peligro=("Anular recibo",))
         lay.addLayout(barra)
+        self._cargando = True                       # hasta terminar de armar los filtros
+        filtros = QHBoxLayout()
+        self.f_mes, self.f_alq, self.f_mail = QComboBox(), QComboBox(), QComboBox()
+        for etiqueta, combo in (("Mes:", self.f_mes), ("Alquiler:", self.f_alq), ("Mail:", self.f_mail)):
+            filtros.addWidget(QLabel(etiqueta))
+            filtros.addWidget(combo)
+            combo.setMinimumWidth(150)
+            combo.currentIndexChanged.connect(self._filtro_cambio)
+        for texto, clave in (("Todos", None), ("Sin enviar", "sin"), ("Enviado completo", "enviado"),
+                             ("Enviado a algunos", "parcial"), ("Falló el envío", "fallo"), ("Anulados", "anulado")):
+            self.f_mail.addItem(texto, clave)
+        filtros.addStretch(1)
         self.info = QLabel()
-        lay.addWidget(self.info)
+        filtros.addWidget(self.info)
+        lay.addLayout(filtros)
+        self._cargando = False
         self.t.horizontalHeader().setSortIndicator(1, Qt.DescendingOrder)
         self.t.doubleClicked.connect(lambda *_: self.abrir())
         self.t.itemChanged.connect(self._cambio_tilde)
@@ -223,10 +327,13 @@ class PestanaRecibos(QWidget):
         m = QMenu(self)
         m.addAction("Abrir PDF", self.abrir)
         m.addAction("Reenviar a otra dirección...", self.reenviar)
-        if r and r["periodo"]:
+        if r and r["alquiler_id"] and not r["anulado"]:
             tildado = r["numero"] in self._tildados
             m.addAction("Destildar" if tildado else "Tildar para enviar",
                         lambda: self.t.item(fila, 0).setCheckState(Qt.Unchecked if tildado else Qt.Checked))
+        if r and not r["anulado"]:
+            m.addSeparator()
+            m.addAction("Anular recibo", self.anular)
         m.exec(self.t.viewport().mapToGlobal(pos))
 
     def _actual(self):
@@ -243,36 +350,75 @@ class PestanaRecibos(QWidget):
         self.b_recientes.setText("Ver todos" if activo else "Recién hechos")
         self.refrescar()
 
+    def _filtro_cambio(self, *_):
+        if not self._cargando:
+            self.refrescar()
+
+    def _llenar_filtro(self, combo, opciones):
+        """Vuelve a cargar un filtro dejando elegida la opción que estaba (si sigue existiendo)."""
+        actual = combo.currentData()
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem("Todos", None)
+        for texto, clave in opciones:
+            combo.addItem(texto, clave)
+        i = combo.findData(actual)
+        combo.setCurrentIndex(max(i, 0))
+        combo.blockSignals(False)
+
+    @staticmethod
+    def _clave_estado(estado):
+        return ("anulado" if estado == "ANULADO" else "parcial" if estado.startswith("Enviado a") else
+                "enviado" if estado.startswith("Enviado") else "fallo" if estado.startswith("Falló") else
+                "sin" if estado.startswith("Sin") else None)
+
     def refrescar(self):
         todos = A.recibos()
         hoy = date.today().isoformat()
-        self.datos = [r for r in todos if r["fecha"] == hoy] if self.b_recientes.isChecked() else todos
-        self._por_numero = {r["numero"]: r for r in self.datos}
+        base = [r for r in todos if r["fecha"] == hoy] if self.b_recientes.isChecked() else todos
+        self._cargando = True
+        self._llenar_filtro(self.f_mes, [(periodo_texto(m).title(), m) for m in sorted({r["periodo"] for r in base if r["periodo"]}, reverse=True)])
+        self._llenar_filtro(self.f_alq, sorted({(r["direccion"], r["direccion"]) for r in base}, key=lambda x: x[0].lower()))
+        self._cargando = False
         envios = correo.estado_envios()
-        direcciones = {}
+        direcciones, estados = {}, {}
+        for r in base:
+            if r["anulado"]:
+                estados[r["numero"]] = "ANULADO"
+            elif not r["alquiler_id"]:
+                estados[r["numero"]] = "-"
+            else:
+                if r["alquiler_id"] not in direcciones:
+                    direcciones[r["alquiler_id"]] = [d.lower() for d in correo.direcciones_de(r["alquiler_id"])]
+                estados[r["numero"]] = _estado_envio(envios.get(str(r["numero"])), direcciones[r["alquiler_id"]])
+        mes, alq, mail = self.f_mes.currentData(), self.f_alq.currentData(), self.f_mail.currentData()
+        self.datos = [r for r in base if (not mes or r["periodo"] == mes) and (not alq or r["direccion"] == alq)
+                      and (not mail or self._clave_estado(estados[r["numero"]]) == mail)]
+        self._por_numero = {r["numero"]: r for r in self.datos}
         with Poblando(self.t) as t:
             t.setRowCount(len(self.datos))
             for i, r in enumerate(self.datos):
-                en_blanco = not r["periodo"]
-                if en_blanco or not r["alquiler_id"]:
-                    estado = "-"
-                else:
-                    if r["alquiler_id"] not in direcciones:
-                        direcciones[r["alquiler_id"]] = [d.lower() for d in correo.direcciones_de(r["alquiler_id"])]
-                    estado = _estado_envio(envios.get(str(r["numero"])), direcciones[r["alquiler_id"]])
-                color = ("#fff2cc" if estado.startswith("Enviado a") else "#c6efce" if estado.startswith("Enviado")
-                         else "#f8cbad" if estado.startswith("Falló") else None)
+                estado = estados[r["numero"]]
+                anulado = bool(r["anulado"])
+                color = ("#d9d9d9" if anulado else "#fff2cc" if estado.startswith("Enviado a") else
+                         "#c6efce" if estado.startswith("Enviado") else "#f8cbad" if estado.startswith("Falló") else None)
                 tildado = r["numero"] in self._tildados
                 casilla = ItemOrden()
-                casilla.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled | Qt.ItemIsSelectable)
-                casilla.setCheckState(Qt.Checked if tildado else Qt.Unchecked)
+                casilla.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable if anulado else
+                                 Qt.ItemIsUserCheckable | Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+                casilla.setCheckState(Qt.Checked if tildado and not anulado else Qt.Unchecked)
                 casilla.setData(Qt.UserRole, r["numero"])
                 casilla.setData(Qt.UserRole + 1, 0 if tildado else 1)
                 t.setItem(i, 0, casilla)
-                vals = [r["numero"], fmt_fecha(r["fecha"]), "-" if en_blanco else periodo_texto(r["periodo"]).title(),
-                        r["direccion"], r["inquilino"], "-" if en_blanco else "$ " + fmt_pesos(r["importe"]), estado]
-                orden = [r["numero"], r["fecha"], r["periodo"], r["direccion"].lower(), r["inquilino"].lower(),
-                         0 if en_blanco else r["importe"], estado]
+                if r["periodo"]:
+                    periodo = periodo_texto(r["periodo"]).title()
+                else:
+                    periodo = r["periodo_texto"] or "-"
+                sin_importe = r["tipo"] == "blanco" or (r["tipo"] == "manual" and not r["importe"])
+                vals = [r["numero"], fmt_fecha(r["fecha"]), periodo, r["direccion"], r["inquilino"],
+                        "-" if sin_importe else "$ " + fmt_pesos(r["importe"]), estado]
+                orden = [r["numero"], r["fecha"], r["periodo"] or periodo, r["direccion"].lower(), r["inquilino"].lower(),
+                         0 if sin_importe else r["importe"], estado]
                 for j, v in enumerate(vals, start=1):
                     t.setItem(i, j, celda(v, derecha=j == 6, color=color, orden=orden[j - 1]))
         self._contar()
@@ -296,7 +442,8 @@ class PestanaRecibos(QWidget):
             if self.t.isRowHidden(i):                 # solo los que se ven (la búsqueda puede ocultar algunos)
                 continue
             numero = self.t.item(i, 0).data(Qt.UserRole)
-            if marcar and not self._por_numero[numero]["periodo"]:     # el recibo en blanco no se manda: no se tilda
+            r = self._por_numero[numero]
+            if marcar and (not r["alquiler_id"] or r["anulado"]):      # en blanco o anulado: no se manda, no se tilda
                 continue
             self.t.item(i, 0).setCheckState(Qt.Checked if marcar else Qt.Unchecked)
             (self._tildados.add if marcar else self._tildados.discard)(numero)
@@ -338,6 +485,30 @@ class PestanaRecibos(QWidget):
         else:
             QMessageBox.information(self, config.APP_TITULO, f"Enviado a {texto}: {plural(len(elegidos), 'recibo')}.")
         self.refrescar()
+
+    def anular(self):
+        """Anula el recibo elegido: conserva el número y estampa «ANULADO» en el PDF."""
+        r = self._actual()
+        if not r:
+            return QMessageBox.information(self, config.APP_TITULO, "Elegí un recibo de la lista.")
+        if r["anulado"]:
+            return QMessageBox.information(self, config.APP_TITULO, "Ese recibo ya está anulado.")
+        if not pedir_maestro(self, "anular un recibo"):
+            return
+        if QMessageBox.question(self, config.APP_TITULO, f"¿Anular el recibo N° {r['numero']} ({r['direccion']})?\n"
+                                "El número no se reutiliza y el PDF queda con el sello ANULADO. No se puede deshacer."
+                                ) != QMessageBox.Yes:
+            return
+        A.anular_recibo(r["numero"])
+        self._tildados.discard(r["numero"])
+        if r["archivo"] and os.path.isfile(r["archivo"]):
+            try:
+                import pdf_generator
+                pdf_generator.estampar_anulado(r["archivo"])
+            except Exception as e:
+                QMessageBox.warning(self, config.APP_TITULO, f"El recibo quedó anulado, pero no se pudo poner el "
+                                    f"sello en el PDF:\n{e}")
+        self.app.refrescar()
 
     def abrir(self):
         r = self._actual()

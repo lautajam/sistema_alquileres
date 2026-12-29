@@ -78,7 +78,10 @@ CREATE TABLE IF NOT EXISTS recibos (
     inquilino TEXT NOT NULL DEFAULT '',
     direccion TEXT NOT NULL DEFAULT '',
     importe REAL NOT NULL,
-    archivo TEXT NOT NULL DEFAULT ''
+    archivo TEXT NOT NULL DEFAULT '',
+    anulado INTEGER NOT NULL DEFAULT 0,       -- 1 = recibo anulado (conserva su número)
+    periodo_texto TEXT NOT NULL DEFAULT '',   -- período escrito a mano (recibos manuales)
+    tipo TEXT NOT NULL DEFAULT 'normal'       -- 'normal', 'manual' o 'blanco'
 );
 CREATE TABLE IF NOT EXISTS inmobiliaria (
     clave TEXT PRIMARY KEY,
@@ -120,6 +123,15 @@ _SERVICIOS_ORIGINALES = ";".join(config.SERVICIOS_STANDARD)
 def _migrar(con):
     """Agrega a una base vieja las columnas nuevas, sin perder datos."""
     cols = {r[1] for r in con.execute("PRAGMA table_info(alquileres)")}
+    cols_rec = {r[1] for r in con.execute("PRAGMA table_info(recibos)")}
+    if "anulado" not in cols_rec:
+        con.execute("ALTER TABLE recibos ADD COLUMN anulado INTEGER NOT NULL DEFAULT 0")
+    if "periodo_texto" not in cols_rec:
+        con.execute("ALTER TABLE recibos ADD COLUMN periodo_texto TEXT NOT NULL DEFAULT ''")
+    if "tipo" not in cols_rec:
+        con.execute("ALTER TABLE recibos ADD COLUMN tipo TEXT NOT NULL DEFAULT 'normal'")
+        con.execute("UPDATE recibos SET tipo='blanco' WHERE alquiler_id IS NULL AND direccion='(recibo en blanco)'")
+        con.execute("UPDATE recibos SET tipo='manual' WHERE alquiler_id IS NULL AND tipo='normal'")
     if "terminado_en" not in cols:         # mes en que se dio por terminado (vacío = no terminado)
         con.execute("ALTER TABLE alquileres ADD COLUMN terminado_en TEXT NOT NULL DEFAULT ''")
     for nombre in ("servicios", "servicios_extra", "texto_servicios", "texto_recibo", "texto_aumento",

@@ -116,3 +116,17 @@ def redondear(valor, paso, modo):
     else:
         n = math.floor(cociente + 0.5)
     return float(n * paso)
+
+
+def guardar_logo(origen, destino, ancho_max=740, alto_max=240):
+    """
+    Guarda el logo como PNG achicado (nunca agranda): con ese tamaño se ve nítido en el recibo y los PDF no pesan.
+    Devuelve (ancho, alto) final.
+    """
+    from PIL import Image
+    os.makedirs(os.path.dirname(destino), exist_ok=True)
+    with Image.open(origen) as img:
+        img = img.convert("RGBA")
+        img.thumbnail((ancho_max, alto_max), Image.LANCZOS)
+        img.save(destino, optimize=True)
+        return img.size

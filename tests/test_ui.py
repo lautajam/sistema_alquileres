@@ -43,7 +43,7 @@ class PruebasUI(base.PruebaConDatos):
         for n in range(self.w.tabs.count()):
             self.w.tabs.setCurrentIndex(n)
             self.w.refrescar()
-        self.assertEqual(self.w.tabs.count(), 5)
+        self.assertEqual(self.w.tabs.count(), 6)
 
     def test_buscar_filtra_las_filas(self):
         t = self.w.t_alq
@@ -87,7 +87,8 @@ class PruebasUI(base.PruebaConDatos):
         A.terminar(i)
         self.w.refrescar()
         textos = self._col(self.w.t_pla.t)
-        self.assertTrue(textos[-1].endswith("(terminado)"))
+        self.assertTrue(textos[-3].endswith("(terminado)"))          # las dos últimas filas son los totales
+        self.assertEqual(textos[-2:], ["TOTAL DEL MES", "Recibos hechos"])
 
     def test_historial_y_renovar_dialogos(self):
         a = A.obtener(A.listar()[0]["id"])

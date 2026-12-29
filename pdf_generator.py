@@ -109,6 +109,34 @@ def imagen_html(ruta, ancho_max_pt, alto_max_pt):
     return f'<img src="{ruta.replace(chr(92), "/")}" width="{ancho * escala:.0f}pt" height="{alto * escala:.0f}pt" />'
 
 
+def estampar_anulado(ruta):
+    """Pone el sello «ANULADO» (en diagonal, en rojo) sobre todas las páginas del PDF, en el mismo archivo."""
+    import io
+    from pypdf import PdfReader, PdfWriter
+    from reportlab.pdfgen import canvas
+    lector, escritor = PdfReader(ruta), PdfWriter()
+    for pagina in lector.pages:
+        ancho, alto = float(pagina.mediabox.width), float(pagina.mediabox.height)
+        buf = io.BytesIO()
+        c = canvas.Canvas(buf, pagesize=(ancho, alto))
+        c.saveState()
+        c.translate(ancho / 2, alto / 2)
+        c.rotate(35)
+        c.setFillColorRGB(0.8, 0.05, 0.05)
+        c.setFillAlpha(0.35)
+        c.setFont("Helvetica-Bold", 130)
+        c.drawCentredString(0, -40, "ANULADO")
+        c.restoreState()
+        c.save()
+        buf.seek(0)
+        pagina.merge_page(PdfReader(buf).pages[0])
+        escritor.add_page(pagina)
+    tmp = ruta + ".tmp"
+    with open(tmp, "wb") as f:
+        escritor.write(f)
+    os.replace(tmp, ruta)
+
+
 def generar_pdf_recibo(datos, ruta_salida):
     """
     Genera un PDF a partir de plantilla/recibo.html, reemplazando cada "{{CLAVE}}" por el

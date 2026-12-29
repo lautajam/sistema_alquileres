@@ -214,7 +214,9 @@ def aceptar_cancelar(form, aceptar, rechazar):
 # ---------------------------------------------------------------------------
 
 EJEMPLO = {"direccion": "Av. Rivadavia 4520 3°B", "inquilino": "Gómez, María Laura", "propietario": "Pérez, Juan",
-           "periodo": "Enero 2027", "importe": "1.234.567", "numero": 123, "n_aumento": "segundo"}
+           "periodo": "Enero 2027", "importe": "1.234.567", "numero": 123, "n_aumento": "segundo",
+           "monto_anterior": "1.150.000", "porcentaje": "7,48 %", "indice": "ICL", "proximo_aumento": "Mayo 2027",
+           "vence": "Diciembre 2028", "inmobiliaria": "Inmobiliaria Ejemplo", "telefono": "11 5555-5555"}
 
 
 def vista_previa(texto, variables):

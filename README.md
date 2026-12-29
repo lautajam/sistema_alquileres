@@ -18,11 +18,12 @@ Todo se guarda al lado del programa; no usa servidores ni cuentas.
 
 | Pestaña | Para qué sirve |
 |---|---|
-| **Alquileres** | Alta, edición, historial de aumentos, terminar y renovar contratos, generar recibos (común, manual o en blanco). |
+| **Inicio** | Resumen del mes: aumentos pendientes, recibos hechos (X de Y), contratos por vencer (aviso a 60/90 días) y total a cobrar. |
+| **Alquileres** | Alta, edición, historial de aumentos, terminar y renovar contratos, generar recibos (del mes de todos los alquileres de una vez, común, manual o en blanco). |
 | **Aumentos** | Aumentos del mes (y atrasados) con el monto calculado según el índice; se aplican con redondeo a elección. |
-| **Planilla** | Pagos del año mes por mes; doble clic en un mes para tildar/destildar el recibo. Se exporta a Excel. |
+| **Planilla** | Pagos del año mes por mes, con totales; doble clic en un mes para tildar/destildar el recibo. Se exporta a Excel. |
 | **Índices** | Valores de ICL, IPC y CER (se bajan solos de internet una vez por mes; se pueden cargar a mano). |
-| **Recibos** | Historial de recibos, búsqueda y envío por mail de los tildados. |
+| **Recibos** | Historial de recibos con filtros (mes, alquiler, estado del mail), anulación («ANULADO» en el PDF, el número no se reutiliza) y envío por mail de los tildados. |
 
 El menú **Ayuda** explica los colores de cada pantalla. En **Archivo** están los datos de la inmobiliaria, los
 textos del recibo, el control maestro (contraseña), los backups y la carpeta de recibos. El menú **Mail**
@@ -37,7 +38,7 @@ Atajos: `Ctrl+N` alquiler nuevo · `Ctrl+F` buscar · `F5` actualizar · `Supr` 
 | `datos/` | Base de datos (`alquileres.db`), planilla de Excel y `ventana.ini`. |
 | `recibos/` | PDF de los recibos emitidos, por mes. |
 | `configuracion/` | Logo de la inmobiliaria. |
-| `backups/` | Copias de seguridad (zip). Se hace una al cerrar; se conserva una por día de los últimos 14 días y una por mes del último año. |
+| `backups/` | Copias de seguridad (zip). Se hace una al cerrar; se conserva una por día de los últimos 14 días y una por mes del último año. En Archivo → «Carpeta extra para copiar los backups» se elige otra carpeta (pendrive, Drive, OneDrive) donde se copia cada uno. |
 | `plantilla/` | Plantilla HTML/CSS del recibo. |
 
 Estas carpetas tienen datos personales y **no se suben a git** (ver `.gitignore`).

@@ -10,12 +10,14 @@ septiembre y se actualiza cada 4 meses -> aumenta en enero (base: septiembre); e
 en mayo (base: enero, con el monto ya aumentado).
 """
 
+import calendar
 import json
+from datetime import date
 
 import config
 import db
 import indices
-from utils import mes_actual, diferencia_meses, ruta_absoluta_recibo, ruta_relativa_recibo, sumar_meses
+from utils import fmt_decimal, fmt_pesos, mes_actual, periodo_texto, diferencia_meses, ruta_absoluta_recibo, ruta_relativa_recibo, sumar_meses
 
 
 def listar(solo_activos=True):
@@ -273,12 +275,35 @@ def set_tilde(alquiler_id, periodo, tildado):
                 (alquiler_id, periodo, 1 if tildado else 0))
 
 
-def registrar_recibo(numero, alquiler_id, fecha, periodo, inquilino, direccion, importe, archivo):
+def registrar_recibo(numero, alquiler_id, fecha, periodo, inquilino, direccion, importe, archivo,
+                     periodo_texto="", tipo="normal"):
+    """'periodo_texto' y 'tipo' ('normal', 'manual', 'blanco') sirven para los recibos que no son de un mes de un alquiler."""
     if alquiler_id and periodo:
         set_tilde(alquiler_id, periodo, True)            # al generar el recibo, el mes queda tildado
-    db.ejecutar("INSERT INTO recibos (numero, alquiler_id, fecha, periodo, inquilino, direccion, importe, archivo)"
-                " VALUES (?,?,?,?,?,?,?,?)", (numero, alquiler_id, fecha, periodo, inquilino, direccion, importe,
-                                  ruta_relativa_recibo(archivo, config.RECIBOS_DIR)))
+    db.ejecutar("INSERT INTO recibos (numero, alquiler_id, fecha, periodo, inquilino, direccion, importe, archivo,"
+                " periodo_texto, tipo) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (numero, alquiler_id, fecha, periodo, inquilino, direccion, importe,
+                 ruta_relativa_recibo(archivo, config.RECIBOS_DIR), periodo_texto, tipo))
+
+
+def obtener_recibo(numero):
+    f = _con_ruta(db.consultar("SELECT * FROM recibos WHERE numero=?", (numero,)))
+    return f[0] if f else None
+
+
+def anular_recibo(numero):
+    """
+    Marca el recibo como anulado. Conserva el número (la numeración sigue sin saltos) y destilda el mes si no
+    quedó otro recibo válido de ese alquiler. El sello «ANULADO» en el PDF lo pone pdf_generator.estampar_anulado.
+    """
+    r = obtener_recibo(numero)
+    if not r:
+        raise ValueError("No existe ese recibo.")
+    db.ejecutar("UPDATE recibos SET anulado=1 WHERE numero=?", (numero,))
+    if r["alquiler_id"] and r["periodo"] and not db.consultar(
+            "SELECT 1 FROM recibos WHERE alquiler_id=? AND periodo=? AND anulado=0", (r["alquiler_id"], r["periodo"])):
+        set_tilde(r["alquiler_id"], r["periodo"], False)
+    return r
 
 
 def _con_ruta(filas):
@@ -295,7 +320,8 @@ def recibos(alquiler_id=None):
 
 
 def recibos_del_periodo(periodo):
-    return {r["alquiler_id"]: r for r in _con_ruta(db.consultar("SELECT * FROM recibos WHERE periodo=?", (periodo,)))}
+    return {r["alquiler_id"]: r for r in _con_ruta(
+        db.consultar("SELECT * FROM recibos WHERE periodo=? AND anulado=0", (periodo,)))}
 
 
 # --- datos de la inmobiliaria ---
@@ -339,6 +365,78 @@ def texto_n_aumento(a, periodo):
     """'segundo', 'tercero'... para {n_aumento}; '' si ese mes no es de aumento."""
     n = numero_aumento(a, periodo) if periodo else 0
     return "" if n == 0 else (_ORDINALES[n] if n < len(_ORDINALES) else f"{n}°")
+
+
+VARIABLES_TEXTO = ("direccion", "inquilino", "propietario", "periodo", "importe", "n_aumento", "monto_anterior",
+                   "porcentaje", "indice", "proximo_aumento", "vence", "inmobiliaria", "telefono")
+
+
+def variables_texto(a, periodo, inmo, importe=None):
+    """Valores de las {variables} que se pueden usar en los textos del recibo y del mail (vacío si no corresponde)."""
+    inmo = inmo or {}
+    v = {"direccion": a.get("direccion", ""), "inquilino": a.get("inquilino", ""),
+         "propietario": a.get("propietario", ""), "periodo": periodo_texto(periodo).title() if periodo else "",
+         "importe": fmt_pesos(importe) if importe not in (None, "") else "", "n_aumento": "",
+         "monto_anterior": "", "porcentaje": "", "indice": a.get("indice", ""), "proximo_aumento": "", "vence": "",
+         "inmobiliaria": inmo.get("nombre", ""), "telefono": inmo.get("telefono", "")}
+    if not a.get("inicio"):
+        return v
+    vence = vence_contrato(a)
+    v["vence"] = periodo_texto(vence).title() if vence else ""
+    if periodo:
+        v["n_aumento"] = texto_n_aumento(a, periodo)
+        aplicados = {x["mes"]: x["monto"] for x in ajustes(a["id"])} if a.get("id") else {}
+        if periodo in aplicados:
+            anterior = a["monto_inicial"]
+            for mes, monto in sorted(aplicados.items()):
+                if mes >= periodo:
+                    break
+                anterior = monto
+            v["monto_anterior"] = fmt_pesos(anterior)
+            v["porcentaje"] = fmt_decimal((aplicados[periodo] / anterior - 1) * 100, 2) + " %"
+        if periodo >= a["inicio"]:
+            prox = sumar_meses(a["inicio"], (diferencia_meses(a["inicio"], periodo) // a["periodo_meses"] + 1) * a["periodo_meses"])
+            if not (vence and prox > vence):
+                v["proximo_aumento"] = periodo_texto(prox).title()
+    return v
+
+
+def contratos_del_mes(mes):
+    """Alquileres habilitados cuyo contrato está vigente en 'mes'."""
+    return [a for a in listar() if a["inicio"] <= mes and (not vence_contrato(a) or mes <= vence_contrato(a))]
+
+
+def estado_del_mes(mes):
+    """[{alquiler, monto (None si falta definir), hecho}] de los contratos vigentes en 'mes'."""
+    return [{"alquiler": a, "monto": monto_conocido(a, mes), "hecho": mes in periodos_tildados(a["id"])}
+            for a in contratos_del_mes(mes)]
+
+
+def contratos_por_vencer(dias=90, hoy=None):
+    """
+    Contratos habilitados que vencen en los próximos 'dias' (o que ya vencieron y siguen sin terminarse ni renovarse),
+    del que vence antes al que vence después: [{alquiler, vence, dias}]. 'dias' negativo = ya venció.
+    """
+    hoy = hoy or date.today()
+    salida = []
+    for a in listar():
+        vence = vence_contrato(a)
+        if not vence:
+            continue
+        fin = date(int(vence[:4]), int(vence[5:7]), calendar.monthrange(int(vence[:4]), int(vence[5:7]))[1])
+        restan = (fin - hoy).days
+        if restan <= dias:
+            salida.append({"alquiler": a, "vence": vence, "dias": restan})
+    return sorted(salida, key=lambda x: x["dias"])
+
+
+def direccion_repetida(direccion, excluir_id=None):
+    """El alquiler que ya tiene esa dirección (sin distinguir mayúsculas ni espacios de más), o None."""
+    clave = " ".join((direccion or "").lower().split())
+    for a in listar(False):
+        if a["id"] != excluir_id and " ".join(a["direccion"].lower().split()) == clave:
+            return a
+    return None
 
 
 def texto_del_mes(a, periodo, inmo):
