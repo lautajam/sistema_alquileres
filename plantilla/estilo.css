@@ -1,0 +1,90 @@
+/*
+    estilo.css - Recibo de alquiler (plantilla/recibo.html).
+    xhtml2pdf soporta un subconjunto de CSS 2.1 (sin flexbox ni grid): el diseño se resuelve con tablas.
+    Los casilleros de servicios son celdas con borde. Tipografia: Open Sans (registrada en pdf_generator.py).
+    No usar altos fijos grandes en las tablas: xhtml2pdf achica el contenido de una celda si no entra.
+*/
+
+@page {
+    size: A4 portrait;
+    margin: 29.5pt 30pt 20pt 31pt;
+    background-image: url("marco.png");
+}
+
+body { font-family: opensans; font-size: 12pt; color: #000000; margin: 0; padding: 0; }
+p { margin: 0; padding: 0; }
+.dato { color: #000000; line-height: 1pt; }
+
+/* Encabezado */
+table.cab { width: 100%; }
+td.cab-izq { width: 46%; height: 90pt; vertical-align: middle; text-align: center; }
+td.cab-med { width: 12%; }
+td.cab-der { width: 42%; height: 90pt; vertical-align: middle; text-align: center; }
+p.propiedad { font-family: opensans; font-weight: bold; font-size: 13.5pt; line-height: 18pt; text-align: center; margin-left: 6pt; margin-right: 6pt; }
+p.logo    { text-align: center; font-size: 1pt; line-height: 1pt; }
+p.inmo    { font-size: 12.5pt; line-height: 17pt; text-align: center; margin-top: 3pt; }
+p.subinmo { font-size: 11.5pt; line-height: 16pt; text-align: center; margin-top: 1pt; }
+
+table.linea1 { width: 100%; margin-top: 8pt; }
+table.linea1 td { border-top: 2.4pt solid #000000; font-size: 1pt; line-height: 1pt; height: 1pt; }
+table.linea2 { width: 100%; margin-top: 3pt; }
+table.linea2 td { border-top: 1.4pt solid #000000; font-size: 1pt; line-height: 1pt; height: 1pt; }
+
+/* Titulos */
+table.titulos { width: 100%; margin-top: 16pt; }
+td.tit-izq { width: 50%; vertical-align: top; }
+td.tit-der { width: 50%; vertical-align: top; text-align: right; }
+p.titulo-izq { font-family: opensans; font-weight: bold; font-size: 20pt; line-height: 28pt; }
+p.titulo-der { font-family: opensans; font-weight: bold; font-size: 20pt; line-height: 28pt; }
+p.fecha { font-size: 14pt; line-height: 22pt; }
+
+/* Inquilino / propietario */
+table.partes { width: 99.4%; margin-left: 1.6pt; margin-top: 16pt; border-collapse: collapse; }
+table.partes th {
+    background-color: #1800ad; color: #ffffff; font-family: opensans; font-weight: bold; font-size: 15pt;
+    text-align: center; border: 0.8pt solid #1800ad; vertical-align: middle; padding-top: 5pt; padding-bottom: 5pt;
+}
+table.partes th.th1 { border-right: 2pt solid #ffffff; }
+table.partes th.th2 { border-left: 2pt solid #ffffff; }
+table.partes td {
+    border: 0.8pt solid #000000; font-family: opensans; font-weight: bold; font-size: 13pt; color: #000000;
+    text-align: center; vertical-align: middle; padding-top: 4pt; padding-bottom: 4pt;
+}
+
+/* Recibi de / importe */
+p.recibi { font-family: opensans; font-weight: bold; font-size: 20pt; line-height: 25pt; margin-top: 16pt; margin-left: 2pt; }
+table.recibi-linea { width: 100%; }
+table.recibi-linea td { font-size: 1pt; line-height: 1pt; height: 1pt; }
+td.rl-a { width: 21%; }
+td.rl-b { width: 72%; border-top: 3.2pt solid #000000; }
+td.rl-c { width: 7%; }
+p.frase   { font-family: opensans; font-weight: bold; font-size: 13pt; line-height: 18pt; margin-top: 14pt; margin-left: 5pt; }
+p.importe { font-family: opensans; font-weight: bold; font-size: 26pt; line-height: 32pt; text-align: right; margin-top: 6pt; }
+p.letras  { font-family: opensans; font-weight: bold; font-size: 12pt; text-align: right; line-height: 20pt; margin-top: 3pt; }
+
+/* Servicios */
+p.serv-titulo { font-family: opensans; font-weight: bold; font-size: 11pt; line-height: 15pt; margin-top: 8pt; margin-left: 2pt; }
+table.servicios { width: 70%; margin-left: 2pt; margin-top: 3pt; border-collapse: collapse; }
+table.servicios th {
+    font-family: opensans; font-weight: bold; font-size: 9.5pt; text-align: center;
+    border: 0.8pt solid #000000; padding-top: 3pt; padding-bottom: 3pt;
+}
+table.servicios td { border: 0.8pt solid #000000; font-family: opensans; font-size: 10.5pt; padding-top: 3pt; padding-bottom: 3pt; }
+td.s-nombre { width: 40%; padding-left: 6pt; font-weight: bold; }
+td.s-dia { width: 35%; }
+td.s-check { width: 25%; }
+th.s-nombre { width: 40%; }
+th.s-dia { width: 35%; }
+th.s-check { width: 25%; }
+
+p.nota { font-family: opensans; font-size: 9.5pt; line-height: 13pt; margin-top: 10pt; margin-left: 2pt; }
+
+/* Firma (a mano) y pie */
+table.firma { width: 100%; margin-top: 4pt; }
+td.firma-vacio { width: 63.5%; }
+td.firma-caja  { width: 34.6%; text-align: center; vertical-align: bottom; height: 40pt; }
+td.firma-fin   { width: 1.9%; }
+table.firma-linea { width: 100%; }
+table.firma-linea td { border-top: 2.4pt solid #000000; font-size: 1pt; line-height: 1pt; height: 1pt; }
+p.firma-texto { font-size: 9pt; line-height: 12pt; text-align: center; }
+p.pie { font-size: 12pt; line-height: 16pt; text-align: center; margin-top: 6pt; }

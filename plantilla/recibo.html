@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<!--
+    Plantilla del recibo de alquiler. Los datos que cambian salen de los marcadores entre llaves dobles
+    (ver recibo.py); el resto es texto fijo. La firma y los casilleros de servicios se completan a mano.
+-->
+
+    <!-- Encabezado: propiedad a la izquierda, inmobiliaria con su logo a la derecha -->
+    <table class="cab" cellpadding="0" cellspacing="0"><tr>
+        <td class="cab-izq">
+            <p class="propiedad">Propiedad sita<br/>en la calle <span class="dato">{{DIRECCION}}</span>.-</p>
+        </td>
+        <td class="cab-med">&nbsp;</td>
+        <td class="cab-der">
+            <p class="logo">{{LOGO}}</p>
+            <p class="inmo">{{INMOBILIARIA_NOMBRE}}</p>
+            <p class="subinmo">{{INMOBILIARIA_SUBTITULO}}</p>
+        </td>
+    </tr></table>
+
+    <table class="linea1" cellpadding="0" cellspacing="0"><tr><td>&nbsp;</td></tr></table>
+    <table class="linea2" cellpadding="0" cellspacing="0"><tr><td>&nbsp;</td></tr></table>
+
+    <!-- Periodo, numero y fecha -->
+    <table class="titulos" cellpadding="0" cellspacing="0"><tr>
+        <td class="tit-izq">
+            <p class="titulo-izq">ALQUILER: <span class="dato">{{PERIODO}}</span></p>
+        </td>
+        <td class="tit-der">
+            <p class="titulo-der">RECIBO N&deg; <span class="dato">{{NUMERO_RECIBO}}</span></p>
+            <p class="fecha"><span class="dato">{{FECHA_LINEA}}</span></p>
+        </td>
+    </tr></table>
+
+    <!-- Partes -->
+    <table class="partes" cellpadding="0" cellspacing="0">
+        <tr>
+            <th class="th1" width="50%">Inquilino</th>
+            <th class="th2" width="50%">Propietario</th>
+        </tr>
+        <tr>
+            <td>{{INQUILINO}}</td>
+            <td>{{PROPIETARIO}}</td>
+        </tr>
+    </table>
+
+    <!-- Recibi de / importe -->
+    <p class="recibi">Recib&iacute; de: <span class="dato">{{RECIBI_DE}}</span></p>
+    <table class="recibi-linea" cellpadding="0" cellspacing="0"><tr><td class="rl-a">&nbsp;</td><td class="rl-b">&nbsp;</td><td class="rl-c">&nbsp;</td></tr></table>
+
+    <p class="frase">la suma de pesos en concepto de alquiler del per&iacute;odo indicado.</p>
+    <p class="importe">Importe abonado: $<span class="dato">{{IMPORTE}}</span>.-</p>
+    <p class="letras">(Pesos <span class="dato">{{IMPORTE_LETRAS}}</span>)</p>
+
+    <!-- Servicios: dia de vencimiento y casillero, a mano -->
+    <p class="serv-titulo">Servicios (completar a mano)</p>
+    <table class="servicios" cellpadding="0" cellspacing="0">
+        <tr>
+            <th class="s-nombre">Servicio</th>
+            <th class="s-dia">Vence el d&iacute;a</th>
+            <th class="s-check">Pagado</th>
+        </tr>
+        <tr><td class="s-nombre">AYSA</td><td class="s-dia">&nbsp;</td><td class="s-check">&nbsp;</td></tr>
+        <tr><td class="s-nombre">EDESUR</td><td class="s-dia">&nbsp;</td><td class="s-check">&nbsp;</td></tr>
+        <tr><td class="s-nombre">METROGAS</td><td class="s-dia">&nbsp;</td><td class="s-check">&nbsp;</td></tr>
+        <tr><td class="s-nombre">MUNICIPAL</td><td class="s-dia">&nbsp;</td><td class="s-check">&nbsp;</td></tr>
+        <tr><td class="s-nombre">ABL</td><td class="s-dia">&nbsp;</td><td class="s-check">&nbsp;</td></tr>
+        <tr><td class="s-nombre">TC</td><td class="s-dia">&nbsp;</td><td class="s-check">&nbsp;</td></tr>
+    </table>
+
+    <p class="nota">Este recibo debe ser acompa&ntilde;ado del comprobante de pago o transferencia.-</p>
+
+    <!-- Firma a mano: solo la linea -->
+    <table class="firma" cellpadding="0" cellspacing="0"><tr>
+        <td class="firma-vacio">&nbsp;</td>
+        <td class="firma-caja">
+            <table class="firma-linea" cellpadding="0" cellspacing="0"><tr><td>&nbsp;</td></tr></table>
+            <p class="firma-texto">Firma</p>
+        </td>
+        <td class="firma-fin">&nbsp;</td>
+    </tr></table>
+
+    <p class="pie">Tel: <span class="dato">{{INMOBILIARIA_TELEFONO}}</span> | Email: <span class="dato">{{INMOBILIARIA_EMAIL}}</span></p>
+
+</body>
+</html>

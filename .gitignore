@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# PyInstaller
+build/
+dist/
+*.spec
+
+# Datos del usuario (privados, se recrean solos al iniciar la app)
+datos/*
+configuracion/*
+recibos/
+backups/
+!**/.gitkeep
+
+# IDE / sistema
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

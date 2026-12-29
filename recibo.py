@@ -1,0 +1,124 @@
+# -*- coding: utf-8 -*-
+"""
+recibo.py
+---------
+Arma los datos de cada recibo de alquiler: los valores de los marcadores {{CLAVE}} de
+plantilla/recibo.html. Son funciones puras (no leen ni escriben archivos).
+
+Marcadores de la plantilla:
+    {{LOGO}} {{INMOBILIARIA_NOMBRE}} {{INMOBILIARIA_SUBTITULO}}   (vacíos en el recibo sin datos de la inmobiliaria)
+    {{DIRECCION}}  propiedad alquilada
+    {{PERIODO}}    mes que se cobra            {{NUMERO_RECIBO}}   {{FECHA_LINEA}}
+    {{INQUILINO}}  {{PROPIETARIO}}
+    {{RECIBI_DE}}  {{IMPORTE}}  {{IMPORTE_LETRAS}}
+    {{INMOBILIARIA_TELEFONO}} {{INMOBILIARIA_EMAIL}}
+La firma y las casillas de servicios (AYSA, Edesur, etc.) se completan a mano: no llevan marcadores.
+"""
+
+from datetime import date
+
+import re
+
+
+def _centavos(valor):
+    try:
+        return int(round(abs(float(valor)) * 100))
+    except (TypeError, ValueError):
+        return 0
+
+
+def formato_importe(valor):
+    """67000 -> '67.000'; 67000.5 -> '67.000,50' (sin el signo $: la plantilla lo agrega)."""
+    total = _centavos(valor)
+    entero, cent = divmod(total, 100)
+    texto = f"{entero:,}".replace(",", ".")
+    return f"{texto},{cent:02d}" if cent else texto
+
+
+_UNIDADES = ["", "UN", "DOS", "TRES", "CUATRO", "CINCO", "SEIS", "SIETE", "OCHO", "NUEVE", "DIEZ", "ONCE", "DOCE",
+             "TRECE", "CATORCE", "QUINCE", "DIECISÉIS", "DIECISIETE", "DIECIOCHO", "DIECINUEVE", "VEINTE",
+             "VEINTIÚN", "VEINTIDÓS", "VEINTITRÉS", "VEINTICUATRO", "VEINTICINCO", "VEINTISÉIS", "VEINTISIETE",
+             "VEINTIOCHO", "VEINTINUEVE"]
+_DECENAS = ["", "", "", "TREINTA", "CUARENTA", "CINCUENTA", "SESENTA", "SETENTA", "OCHENTA", "NOVENTA"]
+_CENTENAS = ["", "CIENTO", "DOSCIENTOS", "TRESCIENTOS", "CUATROCIENTOS", "QUINIENTOS", "SEISCIENTOS",
+             "SETECIENTOS", "OCHOCIENTOS", "NOVECIENTOS"]
+
+
+def _menor_de_mil(n):
+    """1..999 en letras (con 'UN' delante de mil/millón, que es como se apocopa)."""
+    if n == 100:
+        return "CIEN"
+    partes = [_CENTENAS[n // 100]]
+    resto = n % 100
+    if resto < 30:
+        partes.append(_UNIDADES[resto])
+    else:
+        d, u = divmod(resto, 10)
+        partes.append(_DECENAS[d] + (f" Y {_UNIDADES[u]}" if u else ""))
+    return " ".join(p for p in partes if p)
+
+
+def numero_a_letras(n, _apocopar=False):
+    """
+    Entero (0 a 999.999.999.999) en letras mayúsculas: 67000 -> 'SESENTA Y SIETE MIL',
+    21 -> 'VEINTIUNO', 21000 -> 'VEINTIÚN MIL'.
+    """
+    n = int(n)
+    if n == 0:
+        return "CERO"
+    if n < 0 or n >= 10 ** 12:
+        raise ValueError("Importe fuera de rango")
+    millones, resto = divmod(n, 10 ** 6)
+    miles, unidades = divmod(resto, 1000)
+    partes = []
+    if millones:
+        partes.append("UN MILLÓN" if millones == 1 else numero_a_letras(millones, True) + " MILLONES")
+    if miles:
+        partes.append("MIL" if miles == 1 else _menor_de_mil(miles) + " MIL")
+    if unidades:
+        partes.append(_menor_de_mil(unidades))
+    texto = " ".join(partes)
+    if unidades and not _apocopar:      # al final va 'UNO' / 'VEINTIUNO', no 'UN' / 'VEINTIÚN'
+        texto = re.sub(r"VEINTIÚN$", "VEINTIUNO", re.sub(r"\bUN$", "UNO", texto))
+    return texto
+
+
+def importe_en_letras(valor):
+    """67000 -> 'SESENTA Y SIETE MIL'; 67000.5 -> 'SESENTA Y SIETE MIL CON 50/100'."""
+    entero, cent = divmod(_centavos(valor), 100)
+    texto = numero_a_letras(entero)
+    return f"{texto} CON {cent:02d}/100" if cent else texto
+
+
+def fecha_linea(localidad, fecha):
+    """'Buenos Aires, 24/09/26' (sin localidad, solo la fecha)."""
+    f = fecha.strftime("%d/%m/%y")
+    return f"{localidad}, {f}" if localidad else f
+
+
+def armar_datos(*, numero, fecha, inmobiliaria, alquiler=None, periodo_texto="", importe=None,
+                recibi_de="", con_datos_inmobiliaria=True):
+    """
+    Datos del recibo. Sin 'alquiler' ni 'importe' se arma un recibo en blanco. Con
+    con_datos_inmobiliaria=False se quitan el logo, el nombre, el teléfono y el email de la
+    inmobiliaria: queda un recibo común.
+    """
+    a = alquiler or {}
+    inmo = inmobiliaria if con_datos_inmobiliaria else {}
+    hay_importe = importe not in (None, "")
+    return {
+        "INMOBILIARIA_NOMBRE": inmo.get("nombre", ""),
+        "INMOBILIARIA_SUBTITULO": inmo.get("subtitulo", ""),
+        "INMOBILIARIA_TELEFONO": inmo.get("telefono", ""),
+        "INMOBILIARIA_EMAIL": inmo.get("email", ""),
+        "DIRECCION": a.get("direccion", ""),
+        "PERIODO": periodo_texto,
+        "NUMERO_RECIBO": numero if numero not in (None, "") else "",
+        "FECHA_LINEA": fecha_linea(inmo.get("localidad", ""), fecha) if fecha else "",
+        "INQUILINO": a.get("inquilino", ""),
+        "PROPIETARIO": a.get("propietario", ""),
+        "RECIBI_DE": recibi_de or a.get("inquilino", ""),
+        "IMPORTE": formato_importe(importe) if hay_importe else "",
+        "IMPORTE_LETRAS": importe_en_letras(importe) if hay_importe else "",
+        "CON_LOGO": con_datos_inmobiliaria,
+    }
