@@ -118,13 +118,17 @@ class PestanaInicio(QWidget):
         ind = indices.estado_del_mes(mes)
         listos = [i for i in ind if i["estado"] == "publicado"]
         self.c_ind.valor.setText(f"{len(listos)} de {len(ind)}")
-        etiqueta = {"publicado": "<span style='color:#7bd88f'>ya está</span>",
-                    "estimado": "<b style='color:#ffb454'>SUPOSICIÓN</b>",
-                    "falta": "<b style='color:#ff7b72'>falta</b>"}
         lineas = []
         for i in ind:
-            extra = f" ({fmt_decimal(i['variacion'], 2)} %)" if i["variacion"] is not None else ""
-            lineas.append(f"{i['indice']} {periodo_texto(i['mes']).title()}: {etiqueta[i['estado']]}{extra}")
+            mes_txt = f"{i['indice']} {periodo_texto(i['mes']).title()}"
+            var = f"{fmt_decimal(i['variacion'], 2)} %" if i["variacion"] is not None else ""
+            if i["estado"] == "publicado":
+                lineas.append(f"{mes_txt}: <span style='color:#7bd88f'>ya está</span>{f' ({var})' if var else ''}")
+            elif i["estado"] == "estimado":
+                lineas.append(f"<b style='color:#ffb454'>{mes_txt}: ES UN SUPUESTO</b><br>"
+                              f"&nbsp;&nbsp;todavía no se publicó; se supone {var}, igual que el último mes")
+            else:
+                lineas.append(f"<b style='color:#ff7b72'>{mes_txt}: falta</b>")
         self.c_ind.detalle.setText("publicados<br>" + "<br>".join(lineas))
         pendientes = [e for e in estado if not e["hecho"]]
         self.l_pend.setText(f"Recibos que faltan hacer ({len(pendientes)})")
