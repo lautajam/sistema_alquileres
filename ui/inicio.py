@@ -126,9 +126,13 @@ class PestanaInicio(QWidget):
                 lineas.append(f"{mes_txt}: <span style='color:#7bd88f'>ya está</span>{f' ({var})' if var else ''}")
             elif i["estado"] == "estimado":
                 lineas.append(f"<b style='color:#ffb454'>{mes_txt}: ES UN SUPUESTO</b><br>"
-                              f"&nbsp;&nbsp;todavía no se publicó; se supone {var}, igual que el último mes")
+                              f"&nbsp;&nbsp;no se publicó: se supone {var} (como el último mes)")
             else:
                 lineas.append(f"<b style='color:#ff7b72'>{mes_txt}: falta</b>")
+        for m, _valor, var in indices.estimados_ipc():       # el IPC del mes en curso todavía no puede estar publicado
+            if m == mes and not any(i["indice"] == "IPC" and i["mes"] == m for i in ind):
+                lineas.append(f"<b style='color:#ffb454'>IPC {periodo_texto(m).title()} (este mes): ES UN SUPUESTO</b><br>"
+                              f"&nbsp;&nbsp;no se publicó: se supone {fmt_decimal(var, 2)} % (como el último mes)")
         self.c_ind.detalle.setText("publicados<br>" + "<br>".join(lineas))
         pendientes = [e for e in estado if not e["hecho"]]
         self.l_pend.setText(f"Recibos que faltan hacer ({len(pendientes)})")
