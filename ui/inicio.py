@@ -163,7 +163,7 @@ class DialogoAvisoVencimientos(QDialog):
         titulo.setStyleSheet("font-size: 16pt; font-weight: bold;")
         lay.addWidget(titulo)
         lay.addWidget(QLabel("Vencen en los próximos 90 días (en naranja, los de los próximos 60) o ya vencieron "
-                             "(en rojo): renovalos o terminalos."))
+                             "(en rojo): renovalos o rescindilos."))
         t = tabla(["Dirección", "Inquilino", "Vence", "Cuándo"], estirar=(0, 1))
         t.setRowCount(n)
         for i, v in enumerate(filas):

@@ -63,7 +63,7 @@ class PruebasUI(base.PruebaConDatos):
         for orden in (Qt.AscendingOrder, Qt.DescendingOrder):
             t.sortByColumn(1, orden)
             self.assertEqual(self._col(t, 1)[-1], "Alfa 2")
-            self.assertEqual(self.w.t_alq.t.item(t.rowCount() - 1, 11).text(), "Terminado")
+            self.assertEqual(self.w.t_alq.t.item(t.rowCount() - 1, 11).text(), "Rescindido")
 
     def test_selector_de_mes_apaga_lo_que_no_se_puede_elegir(self):
         sel = self.w.t_aum.mes
@@ -89,7 +89,7 @@ class PruebasUI(base.PruebaConDatos):
         A.terminar(i)
         self.w.refrescar()
         textos = self._col(self.w.t_pla.t)
-        self.assertTrue(textos[-3].endswith("(terminado)"))          # las dos últimas filas son los totales
+        self.assertTrue(textos[-3].endswith("(rescindido)"))          # las dos últimas filas son los totales
         self.assertEqual(textos[-2:], ["TOTAL DEL MES", "Recibos hechos"])
 
     def test_historial_y_renovar_dialogos(self):

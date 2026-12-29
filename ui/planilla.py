@@ -65,7 +65,7 @@ class PestanaPlanilla(QWidget):
         for i, a in enumerate(datos):
             terminado = not a["activo"]
             gris = "#d9d9d9" if terminado else None
-            self.t.setItem(i, 0, celda(a["direccion"] + (" (terminado)" if terminado else ""), color=gris))
+            self.t.setItem(i, 0, celda(a["direccion"] + (" (rescindido)" if terminado else ""), color=gris))
             self.t.setItem(i, 1, celda(a["inquilino"], color=gris))
             if terminado:
                 self.t.item(i, 0).setToolTip("Alquiler terminado" + (f" en {periodo_texto(a['terminado_en']).title()}"

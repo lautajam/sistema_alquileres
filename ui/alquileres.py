@@ -149,7 +149,7 @@ class DialogoAlquiler(QDialog):
         otro = A.direccion_repetida(d["direccion"], self._id)
         if otro and QMessageBox.question(
                 self, config.APP_TITULO, f"Ya hay un alquiler cargado en «{otro['direccion']}» (inquilino: "
-                f"{otro['inquilino']}{', terminado' if not otro['activo'] else ''}).\n\n"
+                f"{otro['inquilino']}{', rescindido' if not otro['activo'] else ''}).\n\n"
                 "Si es una renovación, usá «Renovar contrato» en lugar de cargarlo de nuevo.\n\n¿Cargarlo igual?",
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
@@ -236,7 +236,7 @@ class DialogoHistorial(QDialog):
                   "atrasado": ("Debería haber aumentado (sin aplicar)", "#f8cbad"),
                   "este_mes": ("Aumenta este mes (sin aplicar)", "#fff2cc"),
                   "futuro": ("Aumento futuro (según el contrato)", None),
-                  "fin": ("FIN DEL CONTRATO", "#ff7070"), "terminado": ("Alquiler dado por terminado", "#ff7070"),
+                  "fin": ("FIN DEL CONTRATO", "#ff7070"), "terminado": ("Contrato rescindido", "#ff7070"),
                   "renovacion": ("RENOVACIÓN DEL CONTRATO", "#ffd8a8")}
         filas = []
         for f in A.historial(a):
@@ -269,7 +269,7 @@ class PestanaAlquileres(QWidget):
         b = botones(barra, (("Nuevo", self.nuevo), ("Editar", self.editar), ("Generar recibo", self.generar_recibo),
                             ("Recibos del mes...", app.recibos_del_mes),
                             ("Recibo manual...", app.recibo_manual), ("Recibo en blanco", app.recibo_en_blanco),
-                            ("Historial de aumentos", self.historial), ("Terminar contrato", self.terminar),
+                            ("Historial de aumentos", self.historial), ("Rescindir contrato", self.terminar),
                             ("Renovar contrato...", self.renovar)), primario=("Generar recibo",))
         b["Nuevo"].setToolTip("Ctrl+N")
         b["Recibo en blanco"].setToolTip(
@@ -300,7 +300,7 @@ class PestanaAlquileres(QWidget):
         m.addAction("Generar recibo", self.generar_recibo)
         m.addAction("Editar", self.editar)
         m.addAction("Historial de aumentos", self.historial)
-        m.addAction("Terminar contrato", self.terminar)
+        m.addAction("Rescindir contrato", self.terminar)
         m.addAction("Renovar contrato...", self.renovar)
         m.addSeparator()
         m.addAction("Eliminar", self.eliminar)
@@ -320,7 +320,7 @@ class PestanaAlquileres(QWidget):
                         "$ " + fmt_pesos(a["monto_inicial"]), f"{a['periodo_meses']} m.", a["indice"],
                         "$ " + fmt_pesos(monto), "-" if fin else periodo_texto(prox).title(),
                         periodo_texto(vence).title() if vence else "-",
-                        "Terminado" if not a["activo"] else "Activo"]
+                        "Rescindido" if not a["activo"] else "Activo"]
                 orden = [int(a["codigo"]) if a["codigo"].isdigit() else 10**9, a["direccion"].lower(), a["inquilino"].lower(), a["propietario"].lower(), a["inicio"],
                          a["monto_inicial"], a["periodo_meses"], a["indice"], monto, "9999-99" if fin else prox,
                          vence or "9999-99", a["activo"]]
@@ -331,7 +331,7 @@ class PestanaAlquileres(QWidget):
                 if not a["activo"]:
                     for j in range(len(vals)):
                         t.item(i, j).setData(Qt.UserRole + 2, 1)          # al final aunque se ordene de otra forma
-                    t.item(i, 0).setToolTip("Alquiler terminado: no tiene aumentos ni recibos hasta que se renueve.")
+                    t.item(i, 0).setToolTip("Contrato rescindido: no tiene aumentos ni recibos hasta que se renueve.")
 
     def seleccionado(self):
         r = self.t.currentRow()
@@ -377,7 +377,7 @@ class PestanaAlquileres(QWidget):
         if not a:
             return
         if not a["activo"]:
-            return QMessageBox.information(self, config.APP_TITULO, "Este alquiler está terminado. Para volver a "
+            return QMessageBox.information(self, config.APP_TITULO, "Este contrato está rescindido. Para volver a "
                                            "emitir recibos hay que renovar el contrato («Renovar contrato...»).")
         self.app.emitir_recibo(a)
 
@@ -386,10 +386,10 @@ class PestanaAlquileres(QWidget):
         if not a:
             return
         if not a["activo"]:
-            return QMessageBox.information(self, config.APP_TITULO, "Este alquiler ya está terminado.")
-        if not pedir_maestro(self, "dar por terminado un alquiler"):
+            return QMessageBox.information(self, config.APP_TITULO, "Este contrato ya está rescindido.")
+        if not pedir_maestro(self, "rescindir un contrato"):
             return
-        if QMessageBox.question(self, config.APP_TITULO, f"¿Dar por terminado el alquiler de {a['direccion']}?\n"
+        if QMessageBox.question(self, config.APP_TITULO, f"¿Rescindir el contrato de {a['direccion']}?\n"
                                 "Deja de tener aumentos y no se pueden emitir recibos, pero queda todo el historial. "
                                 "Si se renueva, se vuelve a habilitar.") == QMessageBox.Yes:
             A.terminar(a["id"])

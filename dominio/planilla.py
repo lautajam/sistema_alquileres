@@ -48,7 +48,7 @@ def generar(anio, ruta=None):
     totales, cobrados = [0.0] * 13, [0.0] * 13
     for a in alquileres.listar(False):
         terminado = not a["activo"]
-        fila = [a["direccion"] + (" (TERMINADO)" if terminado else ""), a["inquilino"], a["propietario"], a["indice"],
+        fila = [a["direccion"] + (" (RESCINDIDO)" if terminado else ""), a["inquilino"], a["propietario"], a["indice"],
                 a["periodo_meses"]]
         corte = a.get("terminado_en") if terminado else ""
         celdas = []
@@ -94,7 +94,7 @@ def generar(anio, ruta=None):
     ws.freeze_panes = "C2"
 
     ws.cell(row=ws.max_row + 2, column=1, value="__ = monto todavía no definido (depende del próximo aumento). "
-            "Rojo = último mes del contrato. Verde = recibo hecho. Gris = alquiler terminado.")
+            "Rojo = último mes del contrato. Verde = recibo hecho. Gris = contrato rescindido.")
 
     wa = wb.create_sheet("Aumentos")
     _encabezado(wa, ["Mes del aumento", "Dirección", "Inquilino", "Índice", "Monto anterior", "Monto nuevo", "Estado"])

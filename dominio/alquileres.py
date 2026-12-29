@@ -102,7 +102,7 @@ def actualizar(alquiler_id, **d):
 
 
 def terminar(alquiler_id):
-    """Da el alquiler por terminado: queda inhabilitado (sin aumentos ni recibos) hasta que se renueve."""
+    """Rescinde el contrato: queda inhabilitado (sin aumentos ni recibos) hasta que se renueve."""
     db.ejecutar("UPDATE alquileres SET activo=0, terminado_en=? WHERE id=?", (mes_actual(), alquiler_id))
 
 

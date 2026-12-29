@@ -295,12 +295,12 @@ class App(QMainWindow):
 los recibos del mes.</p>
 <h3>Alquileres</h3>
 <p>{naranja} el alquiler ya tiene un aumento para hacer (se ve en la pestaña Aumentos).<br>
-{gris} alquiler terminado: no tiene aumentos ni recibos hasta que se renueve; queda siempre al final de la lista.</p>
+{gris} contrato rescindido: no tiene aumentos ni recibos hasta que se renueve; queda siempre al final de la lista.</p>
 <h3>Aumentos</h3>
 <p>{rojo} atrasado · {naranja} falta el dato del índice o es estimado · {verde} ya aplicado. Doble clic para aplicar.</p>
 <h3>Planilla</h3>
 <p>{verde} recibo hecho (doble clic en un mes para tildarlo o destildarlo) · {rojo} último mes del contrato ·
-<b>__</b> monto todavía sin definir · – fuera del contrato · {gris} alquiler terminado.</p>
+<b>__</b> monto todavía sin definir · – fuera del contrato · {gris} contrato rescindido.</p>
 <h3>Recibos</h3>
 <p>{verde} enviado por mail · {naranja} enviado solo a algunas direcciones · {rojo} falló el envío ·
 {gris} recibo ANULADO (conserva su número y el PDF lleva el sello).</p>
