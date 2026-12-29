@@ -197,6 +197,18 @@ class PruebasIndices(base.PruebaConDatos):
         f, detalle, estimado = indices.factor_con_estimacion("IPC", base_mes, sumar_meses(hoy, 0))
         self.assertTrue(estimado or f is None)
 
+    def test_estado_de_los_indices_del_mes(self):
+        hoy = mes_actual()
+        m1, m0 = sumar_meses(hoy, -2), sumar_meses(hoy, -3)
+        self._cargar("IPC", **{m0.replace("-", "_"): 100, m1.replace("-", "_"): 102})   # falta el IPC del mes pasado
+        self._cargar("ICL", **{hoy.replace("-", "_"): 5})
+        est = {e["indice"]: e for e in indices.estado_del_mes()}
+        self.assertEqual(est["ICL"]["estado"], "publicado")
+        self.assertEqual(est["IPC"]["estado"], "estimado")
+        self.assertEqual(est["IPC"]["mes"], sumar_meses(hoy, -1))              # el IPC va con un mes de desfase
+        self.assertAlmostEqual(est["IPC"]["variacion"], 2.0)
+        self.assertEqual(est["CER"]["estado"], "falta")
+
     def test_ventana_de_12_meses(self):
         self.assertEqual(indices._desde(), sumar_meses(mes_actual(), -11))
         self.assertEqual(indices._desde("ICL"), sumar_meses(mes_actual(), -11))

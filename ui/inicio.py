@@ -8,8 +8,9 @@ Pestaña Inicio (resumen del mes) y el aviso de contratos por vencer.
 from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
 from dominio import alquileres as A
+from dominio import indices
 from ui.comun import botones, celda, tabla
-from nucleo.utils import fmt_pesos, mes_actual, periodo_texto, plural
+from nucleo.utils import fmt_decimal, fmt_pesos, mes_actual, periodo_texto, plural
 
 _ESTILO_TARJETA = ("#tarjeta { background-color: #20242d; border: 1px solid #2b2f3a; border-radius: 10px; }"
                    "#tarjeta QLabel { background: transparent; }")
@@ -63,16 +64,18 @@ class PestanaInicio(QWidget):
         self.mes.setStyleSheet("font-size: 14pt; font-weight: bold;")
         lay.addWidget(self.mes)
         fila = QHBoxLayout()
-        self.c_aum, self.c_rec, self.c_ven = (_Tarjeta("Aumentos pendientes"), _Tarjeta("Recibos del mes"),
-                                              _Tarjeta("Contratos por vencer (90 días)"))
+        self.c_aum, self.c_rec, self.c_ven, self.c_ind = (_Tarjeta("Aumentos pendientes"), _Tarjeta("Recibos del mes"),
+                                                          _Tarjeta("Contratos por vencer (90 días)"),
+                                                          _Tarjeta("Índices de este mes"))
         self.c_aum.boton("Ver aumentos", lambda: app.ir_a(app.t_aum))
         self.c_rec.boton("Generar recibos del mes...", app.recibos_del_mes)
         self.c_ven.boton("Ver alquileres", lambda: app.ir_a(app.t_alq))
+        self.c_ind.boton("Ver índices", lambda: app.ir_a(app.t_ind))
         self.barra = QProgressBar()
         self.barra.setTextVisible(False)
         self.barra.setFixedHeight(8)
         self.c_rec.layout().insertWidget(3, self.barra)
-        for c in (self.c_aum, self.c_rec, self.c_ven):
+        for c in (self.c_aum, self.c_rec, self.c_ven, self.c_ind):
             fila.addWidget(c, 1)
         lay.addLayout(fila)
         listas = QHBoxLayout()
@@ -112,6 +115,17 @@ class PestanaInicio(QWidget):
         self.c_ven.valor.setText(str(len(venc)))
         self.c_ven.detalle.setText(f"{len(en_60)} en los próximos 60 días (incluye los ya vencidos)." if venc
                                    else "Ninguno vence pronto.")
+        ind = indices.estado_del_mes(mes)
+        listos = [i for i in ind if i["estado"] == "publicado"]
+        self.c_ind.valor.setText(f"{len(listos)} de {len(ind)}")
+        etiqueta = {"publicado": "<span style='color:#7bd88f'>ya está</span>",
+                    "estimado": "<b style='color:#ffb454'>SUPOSICIÓN</b>",
+                    "falta": "<b style='color:#ff7b72'>falta</b>"}
+        lineas = []
+        for i in ind:
+            extra = f" ({fmt_decimal(i['variacion'], 2)} %)" if i["variacion"] is not None else ""
+            lineas.append(f"{i['indice']} {periodo_texto(i['mes']).title()}: {etiqueta[i['estado']]}{extra}")
+        self.c_ind.detalle.setText("publicados<br>" + "<br>".join(lineas))
         pendientes = [e for e in estado if not e["hecho"]]
         self.l_pend.setText(f"Recibos que faltan hacer ({len(pendientes)})")
         self.t_pend.setRowCount(len(pendientes))

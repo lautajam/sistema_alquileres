@@ -297,6 +297,10 @@ class PruebasPantallas(base.PruebaConDatos):
         ini = self.w.t_ini
         self.assertEqual(ini.c_rec.valor.text(), "0 de 2")
         self.assertFalse(hasattr(ini, "c_tot"))                      # ya no hay total a cobrar
+        self.assertFalse(hasattr(ini, "c_tot"))
+        self.assertIn("Índices de este mes", ini.c_ind.titulo.text())
+        self.assertEqual(ini.c_ind.valor.text(), "0 de 3")                # base vacía: ninguno publicado
+        self.assertIn("falta", ini.c_ind.detalle.text())
         self.assertEqual(ini.t_pend.rowCount(), 2)
         A.set_tilde(self.a, mes_actual(), True)
         self.w.refrescar()

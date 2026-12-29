@@ -253,30 +253,37 @@ class DialogoAvisoAumentos(QDialog):
         self.ir_a_aumentos = False
         n = len(filas)
         self.setWindowTitle("Aumentos del mes")
-        self.setMinimumWidth(900)
+        self.setMinimumWidth(1050)
         lay = QVBoxLayout(self)
         titulo = QLabel(f"HAY {n} ALQUILER{'ES' if n != 1 else ''} POR AUMENTAR ESTE MES")
         titulo.setStyleSheet("font-size: 16pt; font-weight: bold;")
         lay.addWidget(titulo)
-        t = tabla(["Dirección", "Monto actual → con aumento (sin redondear)", "Estado"], estirar=(0,))
+        t = tabla(["Dirección", "Inquilino", "Índice", "Monto actual", "Con aumento (sin redondear)", "Aumento", "Estado"],
+                  estirar=(0, 1))
+        t.setSortingEnabled(False)
+        t.horizontalHeader().setSortIndicatorShown(False)
+        t.setFocusPolicy(Qt.NoFocus)
         t.setRowCount(n)
         for i, f in enumerate(filas):
             a = f["alquiler"]
+            actual = "$ " + fmt_pesos(f["monto_actual"])
             if f["monto_nuevo"] is None:
-                texto, color = f"$ {fmt_pesos(f['monto_actual'])}  →  falta el dato del índice", "#ffeb9c"
+                nuevo, pct, color = "falta el dato del índice", "-", "#ffeb9c"
             else:
-                pct = fmt_decimal((f["factor"] - 1) * 100, 2) + " %"
                 ap = "≈ " if f["estimado"] else ""
-                texto = f"$ {fmt_pesos(f['monto_actual'])}  →  {ap}$ {fmt_pesos(f['monto_nuevo'])}  ({ap}+{pct})"
+                nuevo = f"{ap}$ {fmt_pesos(f['monto_nuevo'])}"
+                pct = f"{ap}+{fmt_decimal((f['factor'] - 1) * 100, 2)} %"
                 color = "#ffe0b3" if f["estimado"] else None
             estado = []
+            if f["monto_nuevo"] is None:
+                estado.append("sin dato")
             if f["estimado"]:
                 estado.append("estimado")
             if f["atrasado"]:
                 estado.append(f"atrasado desde {periodo_texto(f['mes_aumento']).title()}")
-            t.setItem(i, 0, celda(a["direccion"], color=color))
-            t.setItem(i, 1, celda(texto, color=color))
-            t.setItem(i, 2, celda(" · ".join(estado) or "Este mes", color=color))
+            vals = (a["direccion"], a["inquilino"], a["indice"], actual, nuevo, pct, " · ".join(estado) or "Este mes")
+            for j, v in enumerate(vals):
+                t.setItem(i, j, celda(v, derecha=j in (3, 4, 5), color=color))
         t.setSelectionMode(QTableWidget.NoSelection)
         t.setMinimumHeight(min(400, 60 + 32 * n))
         lay.addWidget(t)
