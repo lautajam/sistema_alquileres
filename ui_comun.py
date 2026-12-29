@@ -18,10 +18,21 @@ def tabla(columnas):
     t.setSelectionBehavior(QTableWidget.SelectRows)
     t.setSelectionMode(QTableWidget.SingleSelection)
     t.verticalHeader().setVisible(False)
+    t.verticalHeader().setDefaultSectionSize(32)
+    t.setShowGrid(False)
     t.setAlternatingRowColors(True)
     t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
     t.horizontalHeader().setStretchLastSection(True)
+    t.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
     return t
+
+
+# colores pastel de las celdas -> (fondo, texto) para el tema oscuro
+_COLORES_OSCUROS = {
+    "#c6efce": ("#14532d", "#bbf7d0"),                                  # verde: hecho / enviado
+    "#fff2cc": ("#78350f", "#fde68a"), "#ffeb9c": ("#78350f", "#fde68a"), "#ffd8a8": ("#78350f", "#fde68a"), "#ffe0b3": ("#78350f", "#fde68a"),
+    "#f8cbad": ("#7f1d1d", "#fecaca"), "#ff7070": ("#991b1b", "#ffffff"),  # rojo: falla / fin de contrato
+}
 
 
 def celda(texto, derecha=False, color=None):
@@ -29,8 +40,9 @@ def celda(texto, derecha=False, color=None):
     if derecha:
         it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
     if color:
-        it.setBackground(QColor(color))
-        it.setForeground(QColor("#000000"))
+        fondo, texto = _COLORES_OSCUROS.get(color.lower(), (color, "#000000"))
+        it.setBackground(QColor(fondo))
+        it.setForeground(QColor(texto))
     return it
 
 

@@ -163,7 +163,7 @@ class VentanaControlMaestro(QDialog):
     def _refrescar(self):
         if not maestro.existe():
             self.estado.setText("SIN CONTRASEÑA MAESTRA")
-            self.estado.setStyleSheet("font-size: 14pt; font-weight: bold; color: #b36b00;")
+            self.estado.setStyleSheet("font-size: 14pt; font-weight: bold; color: #fbbf24;")
             self.explica.setText("Todavía no creaste una contraseña maestra. Creala para proteger las altas, "
                                  "ediciones y borrados.")
             self.b_activar.setText("Crear contraseña")
@@ -171,7 +171,7 @@ class VentanaControlMaestro(QDialog):
             self.b_cambiar.setEnabled(False)
         elif maestro.esta_activo():
             self.estado.setText("ACTIVO: no se pide la contraseña")
-            self.estado.setStyleSheet("font-size: 14pt; font-weight: bold; color: #1a7f1a;")
+            self.estado.setStyleSheet("font-size: 14pt; font-weight: bold; color: #4ade80;")
             self.explica.setText("Mientras esté activo no se pide la contraseña en cada acción. Se bloquea solo al "
                                  "cerrar el programa.")
             self.b_activar.setText("Activar")
@@ -180,7 +180,7 @@ class VentanaControlMaestro(QDialog):
             self.b_cambiar.setEnabled(True)
         else:
             self.estado.setText("BLOQUEADO: se pide la contraseña en cada acción")
-            self.estado.setStyleSheet("font-size: 14pt; font-weight: bold; color: #c00000;")
+            self.estado.setStyleSheet("font-size: 14pt; font-weight: bold; color: #f87171;")
             self.explica.setText("Activalo si vas a hacer varios cambios seguidos y no querés escribir la "
                                  "contraseña cada vez.")
             self.b_activar.setText("Activar")

@@ -12,7 +12,7 @@ import re
 from datetime import date
 
 from PySide6.QtCore import QDate, QThread, QTimer, Qt, Signal
-from PySide6.QtGui import QAction, QColor
+from PySide6.QtGui import QAction, QColor, QFont, QPixmap
 from PySide6.QtWidgets import (QApplication, QPlainTextEdit, QProgressBar, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox,
                                QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
                                QLineEdit, QMainWindow, QMessageBox, QPushButton, QSpinBox, QTableWidget,
@@ -27,6 +27,7 @@ import pdf_generator
 import planilla
 import recibo
 import correo
+import estilo
 from ui_comun import aceptar_cancelar, abrir_archivo, botones, celda, tabla
 from ui_mail import (DialogoCopiaMail, DialogoPlantillaMail, DialogoSMTP, VentanaRegistroEnvios,
                      enviar_recibo_ui, enviar_varios_ui)
@@ -151,12 +152,6 @@ class DialogoAlquiler(QDialog):
         self.texto_serv = QLineEdit(a.get("texto_servicios", ""))
         self.texto_serv.setPlaceholderText("Ej: Los servicios están a nombre del propietario")
         fr.addRow("Texto si no tiene servicios:", self.texto_serv)
-        self.texto_recibo = QPlainTextEdit(a.get("texto_recibo", ""))
-        self.texto_recibo.setMinimumHeight(90)
-        self.texto_recibo.setPlaceholderText("Vacío = se usa el texto genérico de la inmobiliaria "
-                                             "(Archivo → Datos de la inmobiliaria).")
-        fr.addRow("Texto del recibo:", self.texto_recibo)
-        fr.addRow(QLabel("Podés usar: {direccion} {inquilino} {propietario} {periodo} {importe}"))
         pestanas.addTab(r, "Recibo")
 
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -176,8 +171,7 @@ class DialogoAlquiler(QDialog):
                  monto_inicial=monto, periodo_meses=self.periodo.value(), indice=self.indice.currentText(),
                  duracion_meses=self.duracion.value(), notas=self.notas.text().strip(),
                  servicios=";".join(n for n, w in self.serv.items() if w.isChecked()),
-                 servicios_extra=self.serv_extra.text().strip(), texto_servicios=self.texto_serv.text().strip(),
-                 texto_recibo=self.texto_recibo.toPlainText().strip())
+                 servicios_extra=self.serv_extra.text().strip(), texto_servicios=self.texto_serv.text().strip())
         try:
             A._validar(d)
         except ValueError as e:
@@ -230,6 +224,77 @@ class DialogoRecibo(QDialog):
         self.accept()
 
 
+class DialogoReciboManual(QDialog):
+    """
+    Recibo parcialmente en blanco: se carga solo lo que se quiere y lo que queda vacío sale como una línea para
+    completar a mano. Opcionalmente arranca con los datos de un alquiler (que después se pueden cambiar o borrar).
+    """
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.resultado = None
+        self._alquileres = A.listar()
+        self.setWindowTitle("Recibo manual")
+        self.setMinimumWidth(480)
+        f = QFormLayout(self)
+        aviso_sin_internet(f)
+        f.addRow(QLabel("Lo que dejes vacío sale en el recibo como una línea en blanco para completar a mano."))
+        self.origen = QComboBox()
+        self.origen.addItem("(ninguno: todo a mano)", None)
+        for a in self._alquileres:
+            self.origen.addItem(f"{a['direccion']} — {a['inquilino']}", a["id"])
+        f.addRow("Cargar datos de:", self.origen)
+        self.direccion, self.inquilino, self.propietario = QLineEdit(), QLineEdit(), QLineEdit()
+        self.periodo, self.importe, self.recibi = QLineEdit(), QLineEdit(), QLineEdit()
+        self.periodo.setPlaceholderText("Ej.: Enero 2027")
+        for etiqueta, w in (("Dirección:", self.direccion), ("Inquilino:", self.inquilino),
+                            ("Propietario:", self.propietario), ("Período (alquiler de):", self.periodo),
+                            ("Importe ($):", self.importe), ("Recibí de:", self.recibi)):
+            f.addRow(etiqueta, w)
+        fila = QHBoxLayout()
+        self.servicios = {}
+        for n in A.SERVICIOS_STANDARD:
+            self.servicios[n] = QCheckBox(n)
+            self.servicios[n].setChecked(True)
+            fila.addWidget(self.servicios[n])
+        f.addRow("Servicios:", fila)
+        self.con_fecha = QCheckBox("Poner la fecha de hoy")
+        self.con_fecha.setChecked(True)
+        self.sin_inmo = QCheckBox("Sin datos de la inmobiliaria (recibo común)")
+        f.addRow("", self.con_fecha)
+        f.addRow("", self.sin_inmo)
+        aceptar_cancelar(f, self._ok, self.reject)
+        self.origen.currentIndexChanged.connect(self._cargar)
+
+    def _cargar(self):
+        id_ = self.origen.currentData()
+        a = next((x for x in self._alquileres if x["id"] == id_), None)
+        if not a:
+            return
+        mes = mes_actual()
+        self.direccion.setText(a["direccion"]); self.inquilino.setText(a["inquilino"])
+        self.propietario.setText(a["propietario"]); self.recibi.setText(a["inquilino"])
+        self.periodo.setText(periodo_texto(mes).title())
+        self.importe.setText(fmt_pesos(A.monto_en(a, mes)))
+        activos = set((a.get("servicios") or "").split(";"))
+        for n, c in self.servicios.items():
+            c.setChecked(n in activos)
+    def _ok(self):
+        importe = None
+        if self.importe.text().strip():
+            try:
+                importe = a_float(self.importe.text())
+            except ValueError:
+                return QMessageBox.warning(self, config.APP_TITULO, "El importe no es válido.")
+        self.resultado = dict(
+            direccion=self.direccion.text().strip(), inquilino=self.inquilino.text().strip(),
+            propietario=self.propietario.text().strip(), periodo=self.periodo.text().strip(), importe=importe,
+            recibi_de=self.recibi.text().strip(),
+            servicios=[n for n, c in self.servicios.items() if c.isChecked()],
+            con_fecha=self.con_fecha.isChecked(), con_inmo=not self.sin_inmo.isChecked())
+        self.accept()
+
+
 class DialogoInmobiliaria(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -243,11 +308,6 @@ class DialogoInmobiliaria(QDialog):
                                 ("direccion", "Dirección"), ("telefono", "Teléfono"), ("email", "Email")):
             self.campos[clave] = QLineEdit(d.get(clave, ""))
             f.addRow(etiqueta + ":", self.campos[clave])
-        self.texto_generico = QPlainTextEdit(d.get("texto_generico", ""))
-        self.texto_generico.setMinimumHeight(80)
-        self.texto_generico.setPlaceholderText("Aparece en el recibo de los alquileres que no tienen un texto propio.")
-        f.addRow("Texto genérico del recibo:", self.texto_generico)
-        f.addRow(QLabel("Variables: {direccion} {inquilino} {propietario} {periodo} {importe}"))
         fila = QHBoxLayout()
         self.lbl_logo = QLabel()
         fila.addWidget(self.lbl_logo, 1)
@@ -273,8 +333,7 @@ class DialogoInmobiliaria(QDialog):
         self._estado_logo()
 
     def _ok(self):
-        A.save_inmobiliaria({**{c: w.text() for c, w in self.campos.items()},
-                             "texto_generico": self.texto_generico.toPlainText()})
+        A.save_inmobiliaria({c: w.text() for c, w in self.campos.items()})
         self.accept()
 
 
@@ -302,7 +361,7 @@ class DialogoAumento(QDialog):
         calc = QLabel(fila["detalle"])
         calc.setWordWrap(True)
         if fila.get("estimado"):
-            calc.setStyleSheet("background-color: #ffe0b3; color: #000000; padding: 4px; font-weight: bold;")
+            calc.setStyleSheet("background-color: #78350f; color: #fde68a; padding: 4px; font-weight: bold;")
         f.addRow("Cálculo del índice:", calc)
 
         self.pct = QLineEdit()
@@ -382,7 +441,8 @@ class PestanaAlquileres(QWidget):
         lay = QVBoxLayout(self)
         barra = QHBoxLayout()
         botones(barra, (("Nuevo", self.nuevo), ("Editar", self.editar), ("Eliminar", self.eliminar),
-                        ("Generar recibo", self.generar_recibo), ("Recibo en blanco", app.recibo_en_blanco)))
+                        ("Generar recibo", self.generar_recibo), ("Recibo manual...", app.recibo_manual),
+                        ("Recibo en blanco", app.recibo_en_blanco)))
         barra.itemAt(barra.count() - 1).widget().setToolTip(
             "Recibo común: sin datos de la inmobiliaria ni del alquiler, para completar a mano. Lleva número.")
         barra.addStretch(1)
@@ -540,7 +600,15 @@ class PestanaPlanilla(QWidget):
         barra.addStretch(1)
         lay.addLayout(barra)
         self.t = tabla(["Dirección", "Inquilino"] + [m[:3].title() for m in config.MESES_ES])
-        self.t.horizontalHeader().setStretchLastSection(False)
+        cab = self.t.horizontalHeader()
+        cab.setStretchLastSection(False)
+        cab.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        cab.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        for n in range(2, 14):                       # los 12 meses se reparten el ancho por igual
+            cab.setSectionResizeMode(n, QHeaderView.Stretch)
+            self.t.horizontalHeaderItem(n).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.t.verticalHeader().setDefaultSectionSize(36)
+        self.t.setFocusPolicy(Qt.NoFocus)
         lay.addWidget(self.t)
 
     def refrescar(self):
@@ -555,7 +623,9 @@ class PestanaPlanilla(QWidget):
             for n in range(1, 13):
                 mes = f"{anio}-{n:02d}"
                 if mes < a["inicio"] or (vence and mes > vence):
-                    self.t.setItem(i, 1 + n, celda(""))
+                    vacio = celda("–", True)
+                    vacio.setForeground(QColor("#4b5160"))
+                    self.t.setItem(i, 1 + n, vacio)
                 else:
                     m = A.monto_conocido(a, mes)
                     color = "#c6efce" if mes in pagados else None
@@ -904,8 +974,10 @@ class DialogoAvisoAumentos(QDialog):
 class App(QMainWindow):
     def __init__(self):
         super().__init__()
+        estilo.aplicar()
         self.setWindowTitle(f"{config.APP_TITULO} {config.APP_VERSION}")
         self.resize(1200, 700)
+        self.setFont(QFont("Segoe UI", 10))
         self.tabs = QTabWidget()
         self.t_alq = PestanaAlquileres(self)
         self.t_aum = PestanaAumentos(self)
@@ -919,6 +991,24 @@ class App(QMainWindow):
         centro = QWidget()
         cl = QVBoxLayout(centro)
         cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(0)
+        franja = QWidget()
+        franja.setObjectName("franjaColor")
+        franja.setFixedHeight(3)
+        cl.addWidget(franja)
+        barra = QWidget()
+        barra.setObjectName("barraSuperior")
+        bl = QHBoxLayout(barra)
+        bl.setContentsMargins(24, 14, 24, 14)
+        titulo = QLabel("Recibo de Alquileres")
+        titulo.setObjectName("titulo")
+        bl.addWidget(titulo)
+        bl.addStretch()
+        self.logo = QLabel()
+        self.logo.setFixedHeight(48)
+        bl.addWidget(self.logo)
+        cl.addWidget(barra)
+        self._cargar_logo()
         self.aviso = QWidget()
         self.aviso.setStyleSheet(_ESTILO_AVISO)
         al = QHBoxLayout(self.aviso)
@@ -938,6 +1028,14 @@ class App(QMainWindow):
         self._aviso_pendiente = True          # el aviso de aumentos sale una vez, al abrir
         if not self._sincronizacion_al_abrir():
             QTimer.singleShot(300, self._aviso_aumentos)
+
+    def _cargar_logo(self):
+        """Logo de la inmobiliaria arriba a la derecha, si hay uno cargado."""
+        pm = QPixmap(config.LOGO_PNG) if os.path.isfile(config.LOGO_PNG) else QPixmap()
+        if pm.isNull():
+            self.logo.clear()
+        else:
+            self.logo.setPixmap(pm.scaledToHeight(48, Qt.SmoothTransformation))
 
     def _sincronizacion_al_abrir(self):
         """
@@ -1058,6 +1156,31 @@ class App(QMainWindow):
             if QMessageBox.question(self, config.APP_TITULO, "¿Enviar este recibo por mail ahora?") == QMessageBox.Yes:
                 enviar_recibo_ui(self, nuevo)
 
+    def recibo_manual(self):
+        """Recibo con algunos datos cargados y el resto en blanco. Toma el número que sigue en la numeración."""
+        d = DialogoReciboManual(self)
+        if d.exec() != QDialog.Accepted:
+            return
+        r = d.resultado
+        numero = A.siguiente_numero()
+        hoy = date.today()
+        a = {"direccion": r["direccion"], "inquilino": r["inquilino"], "propietario": r["propietario"],
+             "servicios": ";".join(r["servicios"])}
+        inmo = A.get_inmobiliaria()
+        datos = recibo.armar_datos(numero=numero, fecha=hoy if r["con_fecha"] else None, inmobiliaria=inmo, alquiler=a,
+                                   periodo_texto=r["periodo"], importe=r["importe"], recibi_de=r["recibi_de"],
+                                   con_datos_inmobiliaria=r["con_inmo"])
+        ruta = os.path.join(config.RECIBOS_DIR, "manual", f"Recibo_{numero:06d}_manual.pdf")
+        try:
+            pdf_generator.generar_pdf_recibo(datos, ruta)
+        except Exception as e:
+            logger.exception("Error generando el recibo manual")
+            return QMessageBox.critical(self, config.APP_TITULO, f"No se pudo generar el recibo:\n{e}")
+        A.registrar_recibo(numero, None, hoy.isoformat(), "", r["inquilino"], r["direccion"] or "(recibo manual)",
+                           r["importe"] or 0, ruta)
+        self.refrescar()
+        abrir_archivo(ruta)
+
     def recibo_en_blanco(self):
         """
         Recibo sin datos (ni de la inmobiliaria ni del alquiler), para completar a mano. Lleva el número que
@@ -1080,6 +1203,7 @@ class App(QMainWindow):
     def config_inmo(self):
         if pedir_maestro(self, "cambiar los datos de la inmobiliaria"):
             DialogoInmobiliaria(self).exec()
+            self._cargar_logo()
 
     def hacer_backup(self):
         try:
@@ -1110,10 +1234,10 @@ class App(QMainWindow):
         """Indicador permanente en la barra de estado: se ve siempre si el control maestro está activo o bloqueado."""
         if maestro.esta_activo():
             self.lbl_maestro.setText("🔓 Control maestro ACTIVO")
-            self.lbl_maestro.setStyleSheet("color: #1a7f1a; font-weight: bold; padding: 0 8px;")
+            self.lbl_maestro.setStyleSheet("color: #4ade80; font-weight: bold; padding: 0 8px; background: transparent;")
         else:
             self.lbl_maestro.setText("🔒 Control maestro bloqueado")
-            self.lbl_maestro.setStyleSheet("color: #c00000; font-weight: bold; padding: 0 8px;")
+            self.lbl_maestro.setStyleSheet("color: #f87171; font-weight: bold; padding: 0 8px; background: transparent;")
 
     def control_maestro(self):
         VentanaControlMaestro(self, al_cambiar=self.estado_maestro).exec()

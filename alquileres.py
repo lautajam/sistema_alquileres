@@ -197,7 +197,7 @@ def get_inmobiliaria():
 
 def save_inmobiliaria(datos):
     db.ejecutar_muchos("INSERT OR REPLACE INTO inmobiliaria (clave, valor) VALUES (?,?)",
-                       [(c, str(datos.get(c, "")).strip()) for c in CAMPOS_INMOBILIARIA])
+                       [(c, str(datos[c]).strip()) for c in CAMPOS_INMOBILIARIA if c in datos])
 
 
 def get_preferencia(clave, por_defecto=""):

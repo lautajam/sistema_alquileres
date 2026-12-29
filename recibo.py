@@ -153,7 +153,7 @@ def armar_datos(*, numero, fecha, inmobiliaria, alquiler=None, periodo_texto="",
         variables = {"direccion": a.get("direccion", ""), "inquilino": a.get("inquilino", ""),
                      "propietario": a.get("propietario", ""), "periodo": periodo_texto.title(),
                      "importe": formato_importe(importe) if hay_importe else ""}
-        texto = texto_del_recibo(a.get("texto_recibo") or inmobiliaria.get("texto_generico", ""), variables)
+        texto = ""
     return {
         "INMOBILIARIA_NOMBRE": inmo.get("nombre", ""),
         "INMOBILIARIA_SUBTITULO": inmo.get("subtitulo", ""),
