@@ -204,26 +204,57 @@ class PruebasMail(base.PruebaConDatos):
         self.assertIn("contraseña", detalle)
 
 
-class PruebasBackupCopia(base.PruebaConDatos):
-    def test_copia_a_otra_carpeta(self):
-        otra = os.path.join(self.tmp, "pendrive", "backups")
-        A.set_preferencia("backup_copia", otra)
+class PruebasRestaurar(base.PruebaConDatos):
+    def test_restaurar_devuelve_cantidad_y_copia_previa(self):
+        nuevo(direccion="Original")
         ruta = backup.crear()
-        self.assertTrue(os.path.isfile(os.path.join(otra, os.path.basename(ruta))))
-        self.assertEqual(backup.error_copia(), "")
+        cantidad, previa = backup.restaurar(ruta)
+        self.assertGreaterEqual(cantidad, 1)
+        self.assertTrue(os.path.isfile(previa))
+        self.assertNotIn("backup_auto_", os.path.basename(previa))      # la copia previa es manual: no se poda sola
 
-    def test_si_la_carpeta_no_sirve_no_corta_y_avisa(self):
-        no_carpeta = os.path.join(self.tmp, "archivo.txt")
-        with open(no_carpeta, "w") as f:
-            f.write("x")
-        A.set_preferencia("backup_copia", os.path.join(no_carpeta, "adentro"))
+    def test_rechaza_archivos_que_no_son_backup(self):
+        import zipfile
+        falso = os.path.join(self.tmp, "falso.zip")
+        with open(falso, "w") as f:
+            f.write("no soy un zip")
+        with self.assertRaises(ValueError):
+            backup.restaurar(falso)
+        otro = os.path.join(self.tmp, "otro.zip")
+        with zipfile.ZipFile(otro, "w") as z:
+            z.writestr("cualquier.txt", "x")
+        with self.assertRaises(ValueError):
+            backup.restaurar(otro)
+
+    def test_rechaza_rutas_peligrosas(self):
+        import zipfile
+        malo = os.path.join(self.tmp, "malo.zip")
+        with zipfile.ZipFile(malo, "w") as z:
+            z.writestr("datos/alquileres.db", "x")
+            z.writestr("../afuera.txt", "x")
+        with self.assertRaises(ValueError):
+            backup.restaurar(malo)
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(self.tmp), "afuera.txt")))
+
+    def test_dos_backups_en_el_mismo_segundo_no_se_pisan(self):
+        with mock.patch.object(backup, "datetime") as fecha:
+            fecha.now.return_value = __import__("datetime").datetime(2026, 12, 29, 10, 0, 0)
+            a, b = backup.crear(), backup.crear()
+        self.assertNotEqual(a, b)
+        self.assertTrue(os.path.isfile(a) and os.path.isfile(b))
+
+    def test_restaurar_el_backup_recien_hecho_funciona(self):
+        nuevo(direccion="Conservada")
         ruta = backup.crear()
-        self.assertTrue(os.path.isfile(ruta))                      # el backup local se hizo igual
-        self.assertTrue(backup.error_copia())
+        backup.restaurar(ruta)                 # la copia previa se hace en el mismo segundo: no debe pisar a 'ruta'
+        self.assertEqual([a["direccion"] for a in A.listar()], ["Conservada"])
 
-    def test_sin_carpeta_extra_no_hace_nada(self):
-        backup.crear()
-        self.assertEqual(backup.error_copia(), "")
+    def test_listar_del_mas_nuevo_al_mas_viejo(self):
+        import time
+        a = backup.crear()
+        time.sleep(1.1)
+        b = backup.crear()
+        self.assertEqual(backup.listar()[:2], [b, a])
 
 
 class PruebasLogo(base.PruebaConDatos):
@@ -353,6 +384,42 @@ class PruebasPantallas(base.PruebaConDatos):
         self.assertEqual(llamadas, [1])
         self.w._control_cambio_de_mes()                          # mismo mes: no hace nada de nuevo
         self.assertEqual(llamadas, [1])
+
+    def test_ventana_cargar_backup_lista_y_restaura(self):
+        from unittest import mock as m
+        from ui_backup import VentanaCargarBackup
+        ruta = backup.crear()
+        nuevo(direccion="Se pierde al restaurar")
+        d = VentanaCargarBackup(self.w)
+        self.assertEqual(d.t.rowCount(), 1)
+        self.assertEqual(d.t.item(0, 1).text(), "Manual")
+        d.t.selectRow(0)
+        with m.patch("ui_backup.QMessageBox.question", return_value=self.ui.QMessageBox.Yes), \
+                m.patch("ui_backup.QMessageBox.information"):
+            d._cargar_seleccionado()
+        self.assertTrue(d.cargado)
+        self.assertNotIn("Se pierde al restaurar", [a["direccion"] for a in A.listar()])
+        self.assertTrue(os.path.isfile(ruta))
+
+    def test_hacer_backup_ofrece_copia_en_otro_lugar(self):
+        from unittest import mock as m
+        destino = os.path.join(self.tmp, "pendrive", "copia.zip")
+        os.makedirs(os.path.dirname(destino))
+        with m.patch.object(self.ui.QMessageBox, "information"), \
+                m.patch.object(self.ui.QMessageBox, "question", return_value=self.ui.QMessageBox.Yes), \
+                m.patch.object(self.ui.QFileDialog, "getSaveFileName", return_value=(destino, "")):
+            self.w.hacer_backup()
+        self.assertTrue(os.path.isfile(destino))
+        self.assertEqual(len(backup.listar()), 1)                       # el backup local se hizo siempre
+
+    def test_hacer_backup_sin_copia_extra(self):
+        from unittest import mock as m
+        with m.patch.object(self.ui.QMessageBox, "information"), \
+                m.patch.object(self.ui.QMessageBox, "question", return_value=self.ui.QMessageBox.No), \
+                m.patch.object(self.ui.QFileDialog, "getSaveFileName") as pedir:
+            self.w.hacer_backup()
+        pedir.assert_not_called()
+        self.assertEqual(len(backup.listar()), 1)
 
     def test_aviso_de_vencimientos_arma(self):
         from ui_inicio import DialogoAvisoVencimientos

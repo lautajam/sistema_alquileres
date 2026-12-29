@@ -4,12 +4,10 @@
 import logging
 import os
 import re
-import shutil
 import sqlite3
 import zipfile
 from datetime import datetime
 
-import alquileres
 import config
 
 logger = logging.getLogger(__name__)
@@ -17,36 +15,12 @@ _DIAS_AUTO = 14        # se conservan los backups automáticos de los últimos 1
 _MESES_AUTO = 12       # ...y el último de cada uno de los 12 meses anteriores
 
 
-def carpeta_copia():
-    """Carpeta extra (pendrive, Drive, OneDrive...) donde se copia cada backup; '' si no hay."""
-    return alquileres.get_preferencia("backup_copia", "")
-
-
-def error_copia():
-    return alquileres.get_preferencia("backup_copia_error", "")
-
-
-def _copiar_a_otra_carpeta(ruta):
-    """Copia el backup a la carpeta extra. Si falla no corta nada: queda anotado para avisar."""
-    destino = carpeta_copia()
-    if not destino:
-        return
-    try:
-        os.makedirs(destino, exist_ok=True)
-        shutil.copy2(ruta, destino)
-        _podar_automaticos(destino)
-        alquileres.set_preferencia("backup_copia_error", "")
-    except Exception as e:
-        logger.warning("No se pudo copiar el backup a %s: %s", destino, e)
-        alquileres.set_preferencia("backup_copia_error", f"{destino}: {e}")
-
-
 def _podar_automaticos(carpeta=None):
     """Deja un solo backup automático por día (el último) y borra los que ya no hacen falta."""
     carpeta = carpeta or config.BACKUPS_DIR
     por_dia = {}
     for f in sorted(os.listdir(carpeta)):
-        m = re.fullmatch(r"backup_auto_(\d{8})(?:_\d{6})?\.zip", f)
+        m = re.fullmatch(r"backup_auto_(\d{8})(?:_\d{6})?(?:_\d+)?\.zip", f)
         if m:
             por_dia.setdefault(m.group(1), []).append(f)
     ultimo = {d: fs[-1] for d, fs in por_dia.items()}
@@ -63,8 +37,11 @@ def _podar_automaticos(carpeta=None):
 def crear(automatico=False):
     """Crea el zip y devuelve su ruta. La base se copia con la API de backup de SQLite (copia consistente)."""
     os.makedirs(config.BACKUPS_DIR, exist_ok=True)
-    nombre = f"backup_{'auto' if automatico else 'alquileres'}_{datetime.now():%Y%m%d_%H%M%S}.zip"
-    ruta = os.path.join(config.BACKUPS_DIR, nombre)
+    nombre = f"backup_{'auto' if automatico else 'alquileres'}_{datetime.now():%Y%m%d_%H%M%S}"
+    ruta, n = os.path.join(config.BACKUPS_DIR, nombre + ".zip"), 1
+    while os.path.exists(ruta):                    # dos backups en el mismo segundo: nunca se pisa uno que ya existe
+        n += 1
+        ruta = os.path.join(config.BACKUPS_DIR, f"{nombre}_{n}.zip")
     tmp_db = ruta + ".db.tmp"
     try:
         origen = sqlite3.connect(config.RUTA_DB)
@@ -85,22 +62,37 @@ def crear(automatico=False):
             os.remove(tmp_db)
     if automatico:
         _podar_automaticos()
-    _copiar_a_otra_carpeta(ruta)
     logger.info("Backup creado: %s", ruta)
     return ruta
 
 
 def listar():
+    """Rutas de los .zip de backups/, del más nuevo al más viejo."""
     if not os.path.isdir(config.BACKUPS_DIR):
         return []
-    return sorted((os.path.join(config.BACKUPS_DIR, f) for f in os.listdir(config.BACKUPS_DIR) if f.endswith(".zip")), reverse=True)
+    rutas = (os.path.join(config.BACKUPS_DIR, f) for f in os.listdir(config.BACKUPS_DIR) if f.endswith(".zip"))
+    return sorted(rutas, key=os.path.getmtime, reverse=True)
 
 
 def restaurar(ruta_zip):
-    """Restaura la base, la configuración y los recibos desde un backup. Antes hace un backup de lo actual."""
-    with zipfile.ZipFile(ruta_zip) as z:
-        if "datos/alquileres.db" not in z.namelist():
+    """
+    Restaura la base, la configuración y los recibos desde un backup. Antes guarda un backup (manual, que nunca se
+    borra solo) de lo actual. Devuelve (cantidad de archivos restaurados, ruta del backup previo).
+    Lanza ValueError si el archivo no es un backup de este programa o tiene rutas no válidas.
+    """
+    try:
+        z = zipfile.ZipFile(ruta_zip)
+    except (zipfile.BadZipFile, OSError):
+        raise ValueError("El archivo no es un backup válido: no se pudo abrir como .zip.")
+    with z:
+        nombres = z.namelist()
+        if "datos/alquileres.db" not in nombres:
             raise ValueError("El archivo no es un backup de este programa.")
-        crear(automatico=True)
+        for n in nombres:
+            if os.path.isabs(n) or ".." in n.replace("\\", "/").split("/"):
+                raise ValueError(f"Ruta no válida dentro del backup: {n}")
+        previa = crear()
         z.extractall(config.BASE_DIR)
-    logger.info("Backup restaurado: %s", ruta_zip)
+        cantidad = len([n for n in nombres if not n.endswith("/")])
+    logger.info("Backup restaurado: %s (%d archivos)", ruta_zip, cantidad)
+    return cantidad, previa

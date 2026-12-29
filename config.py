@@ -11,10 +11,13 @@ def get_base_path():
     return os.path.dirname(os.path.abspath(__file__))
 
 
-BASE_DIR = get_base_path()
+CODIGO_DIR = get_base_path()
+# Carpeta de los datos (base, recibos, backups...). Normalmente es la del programa; la variable de entorno
+# SISTEMA_ALQUILERES_DIR permite usar otra (así funciona el modo demostración, sin tocar los datos reales).
+BASE_DIR = os.environ.get("SISTEMA_ALQUILERES_DIR") or CODIGO_DIR
 DATOS_DIR = os.path.join(BASE_DIR, "datos")
 CONFIG_DIR = os.path.join(BASE_DIR, "configuracion")
-PLANTILLA_DIR = os.path.join(BASE_DIR, "plantilla")
+PLANTILLA_DIR = os.path.join(CODIGO_DIR, "plantilla")
 RECIBOS_DIR = os.path.join(BASE_DIR, "recibos")
 BACKUPS_DIR = os.path.join(BASE_DIR, "backups")
 

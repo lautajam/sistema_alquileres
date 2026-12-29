@@ -21,3 +21,6 @@ backups/
 .idea/
 Thumbs.db
 desktop.ini
+
+# Modo demostración (datos inventados, se regeneran con python demo.py --regenerar)
+demo_datos/

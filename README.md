@@ -38,7 +38,7 @@ Atajos: `Ctrl+N` alquiler nuevo · `Ctrl+F` buscar · `F5` actualizar · `Supr` 
 | `datos/` | Base de datos (`alquileres.db`), planilla de Excel y `ventana.ini`. |
 | `recibos/` | PDF de los recibos emitidos, por mes. |
 | `configuracion/` | Logo de la inmobiliaria. |
-| `backups/` | Copias de seguridad (zip). Se hace una al cerrar; se conserva una por día de los últimos 14 días y una por mes del último año. En Archivo → «Carpeta extra para copiar los backups» se elige otra carpeta (pendrive, Drive, OneDrive) donde se copia cada uno. |
+| `backups/` | Copias de seguridad (zip). Se hace una al cerrar; se conserva una por día de los últimos 14 días y una por mes del último año. «Crear backup ahora» siempre lo guarda acá y después ofrece guardar otra copia en otro lugar (pendrive, nube); «Cargar desde backup» lista los de esta carpeta y permite elegir otro archivo. |
 | `plantilla/` | Plantilla HTML/CSS del recibo. |
 
 Estas carpetas tienen datos personales y **no se suben a git** (ver `.gitignore`).
@@ -55,6 +55,10 @@ Estas carpetas tienen datos personales y **no se suben a git** (ver `.gitignore`
 | `correo.py`, `secreto.py`, `maestro.py`, `backup.py`, `utils.py` | Mail, cifrado de la clave (DPAPI), contraseña maestra, backups y utilidades. |
 | `ui.py` | Ventana principal. Cada pestaña está en su archivo: `ui_alquileres.py`, `ui_aumentos.py`, `ui_planilla.py`, `ui_indices.py`, `ui_recibos.py`. |
 | `ui_config.py`, `ui_mail.py`, `ui_maestro.py`, `ui_base.py`, `ui_comun.py`, `estilo.py` | Diálogos, piezas compartidas y tema oscuro. |
+
+## Datos de prueba
+
+`python demo.py` abre la app con datos inventados (12 alquileres, recibos, índices) en la carpeta `demo_datos/`, sin tocar tus datos reales. La contraseña maestra de la demo es `demo`. Con `python demo.py --regenerar` se rearma con las fechas de hoy.
 
 ## Pruebas
 

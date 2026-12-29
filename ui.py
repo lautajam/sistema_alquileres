@@ -8,6 +8,7 @@ Ventana principal (menús, atajos, recibos, backups y sincronización de índice
 import logging
 import os
 import re
+import shutil
 import tempfile
 from datetime import date
 
@@ -32,6 +33,7 @@ from ui_mail import DialogoPlantillaMail, DialogoSMTP, VentanaRegistroEnvios, en
 from ui_maestro import VentanaControlMaestro, pedir_maestro
 from utils import mes_actual, periodo_texto, plural
 from ui_alquileres import PestanaAlquileres
+from ui_backup import VentanaCargarBackup
 from ui_aumentos import DialogoAvisoAumentos, PestanaAumentos
 from ui_base import ESTADO, _ESTILO_AVISO, periodo_a_qdate
 from ui_config import DialogoInmobiliaria, DialogoTextosRecibo
@@ -108,7 +110,6 @@ class App(QMainWindow):
         self._reloj.start(10 * 60 * 1000)
         if not self._sincronizacion_al_abrir():
             QTimer.singleShot(300, self._aviso_aumentos)
-        QTimer.singleShot(500, self._aviso_copia_backup)
 
     def _control_cambio_de_mes(self):
         """Cada tanto mira si cambió el mes: si pasó, baja los índices y vuelve a avisar de los aumentos."""
@@ -122,12 +123,6 @@ class App(QMainWindow):
         self.statusBar().showMessage(f"Empezó {periodo_texto(self._mes_visto).title()}: se actualizaron los datos.", 10000)
         if not self._sincronizacion_al_abrir():
             QTimer.singleShot(300, self._aviso_aumentos)
-
-    def _aviso_copia_backup(self):
-        """Si la última copia del backup a la otra carpeta falló, lo dice (no corta nada, pero hay que enterarse)."""
-        error = backup.error_copia()
-        if error:
-            self.statusBar().showMessage("No se pudo copiar el backup a la otra carpeta: " + error, 20000)
 
     def ir_a(self, pestana):
         self.tabs.setCurrentWidget(pestana)
@@ -263,8 +258,7 @@ class App(QMainWindow):
         m = self.menuBar().addMenu("Archivo")
         for item in (("Control maestro...", self.control_maestro), ("Datos de la inmobiliaria...", self.config_inmo),
                      ("Textos del recibo...", self.config_textos), None,
-                     ("Crear backup ahora", self.hacer_backup), ("Restaurar backup...", self.restaurar_backup),
-                     ("Carpeta extra para copiar los backups...", self.carpeta_backups), None,
+                     ("Crear backup ahora", self.hacer_backup), ("Cargar desde backup...", self.restaurar_backup), None,
                      ("Abrir carpeta de recibos", self.abrir_recibos), None, ("Salir", self.close)):
             if item is None:
                 m.addSeparator()
@@ -509,51 +503,30 @@ los recibos del mes.</p>
             DialogoTextosRecibo(self).exec()
 
     def hacer_backup(self):
+        """Crea el backup siempre en backups/ y después ofrece guardar otra copia en otro lugar (pendrive, nube...)."""
         try:
             ruta = backup.crear()
         except Exception as e:
             return QMessageBox.critical(self, config.APP_TITULO, f"No se pudo crear el backup:\n{e}")
-        extra = ""
-        if backup.carpeta_copia():
-            extra = (f"\n\nNo se pudo copiar a {backup.error_copia()}" if backup.error_copia()
-                     else f"\n\nTambién se copió a:\n{backup.carpeta_copia()}")
-        QMessageBox.information(self, config.APP_TITULO, f"Backup creado:\n{ruta}{extra}")
-
-    def carpeta_backups(self):
-        """Carpeta extra (pendrive, Drive, OneDrive...) donde se copia cada backup además de la carpeta backups/."""
-        if not pedir_maestro(self, "cambiar la carpeta extra de los backups"):
+        QMessageBox.information(self, "Copia de seguridad", f"Backup creado correctamente en:\n\n{ruta}")
+        if QMessageBox.question(self, "Copia de seguridad", "¿Guardar también una copia en otro lugar (un pendrive, "
+                                "una carpeta en la nube, etc.)?") != QMessageBox.Yes:
             return
-        actual = backup.carpeta_copia()
-        caja = QMessageBox(QMessageBox.Question, config.APP_TITULO,
-                           "Cada backup se copia además a otra carpeta (un pendrive, Drive, OneDrive...).\n\n"
-                           f"Carpeta actual: {actual or 'ninguna'}", parent=self)
-        elegir = caja.addButton("Elegir carpeta...", QMessageBox.AcceptRole)
-        sacar = caja.addButton("No copiar más", QMessageBox.DestructiveRole) if actual else None
-        caja.addButton("Cancelar", QMessageBox.RejectRole)
-        caja.exec()
-        if caja.clickedButton() is elegir:
-            ruta = QFileDialog.getExistingDirectory(self, "Carpeta donde copiar los backups", actual or "")
-            if ruta:
-                A.set_preferencia("backup_copia", ruta)
-                A.set_preferencia("backup_copia_error", "")
-                QMessageBox.information(self, config.APP_TITULO, f"Desde ahora cada backup también se copia a:\n{ruta}")
-        elif sacar is not None and caja.clickedButton() is sacar:
-            A.set_preferencia("backup_copia", "")
-            A.set_preferencia("backup_copia_error", "")
-
-    def restaurar_backup(self):
-        if not pedir_maestro(self, "restaurar un backup"):
-            return
-        ruta, _ = QFileDialog.getOpenFileName(self, "Elegir backup", config.BACKUPS_DIR, "Backups (*.zip)")
-        if not ruta:
-            return
-        if QMessageBox.question(self, config.APP_TITULO, "Se reemplazan los datos actuales por los del backup "
-                                "(antes se guarda una copia de lo actual). ¿Continuar?") != QMessageBox.Yes:
+        destino, _ = QFileDialog.getSaveFileName(self, "Guardar copia del backup", os.path.basename(ruta), "Backup (*.zip)")
+        if not destino:
             return
         try:
-            backup.restaurar(ruta)
+            shutil.copy(ruta, destino)
         except Exception as e:
-            return QMessageBox.critical(self, config.APP_TITULO, f"No se pudo restaurar:\n{e}")
+            return QMessageBox.critical(self, config.APP_TITULO, f"No se pudo guardar la copia en ese lugar:\n{e}")
+        QMessageBox.information(self, "Copia de seguridad", f"Copia guardada en:\n\n{destino}")
+
+    def restaurar_backup(self):
+        """Abre la ventana para cargar un backup (de backups/ o de otro lugar)."""
+        if pedir_maestro(self, "cargar un backup"):
+            VentanaCargarBackup(self).exec()
+
+    def despues_de_restaurar(self):
         db.iniciar()                      # la base restaurada puede ser de una versión anterior
         self._cargar_logo()
         self.estado_maestro()
