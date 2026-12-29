@@ -28,5 +28,8 @@ RECIBO_CSS = os.path.join(PLANTILLA_DIR, "estilo.css")
 MESES_ES = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO",
             "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"]
 
+# servicios que lleva el recibo por defecto (casillas para completar a mano)
+SERVICIOS_STANDARD = ("AYSA", "EDESUR", "METROGAS", "MUNICIPAL", "ABL")
+
 APP_TITULO = "Sistema de Alquileres"
 APP_VERSION = "0.1"

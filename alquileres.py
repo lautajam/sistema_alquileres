@@ -40,7 +40,7 @@ def _validar(d):
         raise ValueError("Elegí un índice de actualización.")
 
 
-SERVICIOS_STANDARD = ("AYSA", "EDESUR", "METROGAS", "MUNICIPAL", "ABL")
+SERVICIOS_STANDARD = config.SERVICIOS_STANDARD
 
 _CAMPOS = ("direccion", "inquilino", "propietario", "inicio", "monto_inicial", "periodo_meses", "indice",
            "duracion_meses", "notas", "servicios", "servicios_extra", "texto_servicios", "texto_recibo", "texto_aumento",
@@ -261,21 +261,6 @@ def vence_contrato(a):
 def siguiente_numero():
     f = db.consultar("SELECT MAX(numero) AS n FROM recibos")
     return (f[0]["n"] or 0) + 1
-
-
-def servicios_de(a):
-    """Lista de servicios del alquiler: los tildados de la lista estándar más los extra."""
-    marcados = [x for x in (a.get("servicios") or "").split(";") if x.strip()]
-    extra = [x.strip().upper() for x in (a.get("servicios_extra") or "").split(",") if x.strip()]
-    return marcados + extra
-
-
-# --- recibos hechos (tildes) ---
-
-def tildes_del_periodo(periodo):
-    """{alquiler_id: True/False} de los alquileres con un tilde registrado en ese mes."""
-    return {f["alquiler_id"]: bool(f["tildado"]) for f in
-            db.consultar("SELECT alquiler_id, tildado FROM recibo_tildes WHERE periodo=?", (periodo,))}
 
 
 def periodos_tildados(alquiler_id):

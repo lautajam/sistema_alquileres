@@ -114,7 +114,7 @@ def abrir():
     return con
 
 
-_SERVICIOS_ORIGINALES = "AYSA;EDESUR;METROGAS;MUNICIPAL;ABL"
+_SERVICIOS_ORIGINALES = ";".join(config.SERVICIOS_STANDARD)
 
 
 def _migrar(con):

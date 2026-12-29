@@ -17,7 +17,7 @@ from openpyxl.utils import get_column_letter
 
 import alquileres
 import config
-from utils import periodo_texto, sumar_meses
+from utils import periodo_texto
 
 logger = logging.getLogger(__name__)
 

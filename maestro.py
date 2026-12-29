@@ -2,10 +2,9 @@
 """
 maestro.py
 ----------
-Contraseña maestra que protege las pantallas de administración (Administrar
-edificios/unidades, Mailing y Configuración de la inmobiliaria). Se solicita
-para abrirlas y en cada alta, edición o borrado dentro de ellas, salvo que el
-"control maestro" esté activo: se activa una vez desde el menú Administrar y
+Contraseña maestra que protege las acciones de administración (alquileres, índices, datos de la
+inmobiliaria, textos, mail, backups). Se solicita en cada alta, edición o borrado, salvo que el
+"control maestro" esté activo: se activa una vez desde Archivo → Control maestro y
 permanece así hasta que se bloquee o se cierre el programa.
 
 Se guarda hasheada (PBKDF2-SHA256 con sal aleatoria, sin depender de
@@ -78,7 +77,7 @@ def crear(password, pregunta, respuesta):
 
 def verificar_password(password, motivo=""):
     """True si 'password' es la contraseña maestra vigente (False si todavía no hay ninguna).
-    'motivo' (ej. "guardar una unidad") queda en el registro, para saber para qué se usó."""
+    'motivo' (ej. "editar un alquiler") queda en el registro, para saber para qué se usó."""
     fila = _leer()
     if not fila:
         return False

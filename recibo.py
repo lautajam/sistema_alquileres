@@ -11,14 +11,16 @@ Marcadores de la plantilla:
     {{PERIODO}}    mes que se cobra            {{NUMERO_RECIBO}}   {{FECHA_LINEA}}
     {{INQUILINO}}  {{PROPIETARIO}}
     {{RECIBI_DE}}  {{IMPORTE}}  {{IMPORTE_LETRAS}}
-    {{INMOBILIARIA_TELEFONO}} {{INMOBILIARIA_EMAIL}}
+    {{PIE}}        dirección | teléfono | email de la inmobiliaria
+    {{SERVICIOS}}  {{TEXTO_RECIBO}}
 La firma y las casillas de servicios (AYSA, Edesur, etc.) se completan a mano: no llevan marcadores.
 """
 
 import html
-from datetime import date
-
 import re
+
+import config
+from utils import fmt_pesos
 
 
 def _centavos(valor):
@@ -30,10 +32,7 @@ def _centavos(valor):
 
 def formato_importe(valor):
     """67000 -> '67.000'; 67000.5 -> '67.000,50' (sin el signo $: la plantilla lo agrega)."""
-    total = _centavos(valor)
-    entero, cent = divmod(total, 100)
-    texto = f"{entero:,}".replace(",", ".")
-    return f"{texto},{cent:02d}" if cent else texto
+    return fmt_pesos(_centavos(valor) / 100)
 
 
 _UNIDADES = ["", "UN", "DOS", "TRES", "CUATRO", "CINCO", "SEIS", "SIETE", "OCHO", "NUEVE", "DIEZ", "ONCE", "DOCE",
@@ -97,9 +96,6 @@ def fecha_linea(localidad, fecha):
     return f"{localidad}, {f}" if localidad else f
 
 
-SERVICIOS_STANDARD = ("AYSA", "EDESUR", "METROGAS", "MUNICIPAL", "ABL")
-
-
 def bloque_servicios(servicios, texto_particular=""):
     """
     HTML del recuadro de servicios del recibo: una fila por servicio (con la raya del día y el casillero, para
@@ -159,7 +155,7 @@ def armar_datos(*, numero, fecha, inmobiliaria, alquiler=None, periodo_texto="",
     inmo = inmobiliaria if con_datos_inmobiliaria else {}
     hay_importe = importe not in (None, "")
     if alquiler is None:
-        servicios, particular, texto = list(SERVICIOS_STANDARD), "", ""        # en blanco: sin texto
+        servicios, particular, texto = list(config.SERVICIOS_STANDARD), "", ""        # en blanco: sin texto
     else:
         servicios = [x for x in (a.get("servicios") or "").split(";") if x.strip()] + \
                     [x.strip().upper() for x in (a.get("servicios_extra") or "").split(",") if x.strip()]

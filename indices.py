@@ -27,7 +27,7 @@ from utils import diferencia_meses, fmt_decimal, mes_actual, periodo_texto, suma
 
 logger = logging.getLogger(__name__)
 
-# nombre -> dict(fuente, id, desfase, descripcion)
+# nombre -> dict(fuente ('bcra' o 'datos'), id, desfase, desc)
 INDICES = {
     "ICL": {"fuente": "bcra", "id": 40, "desfase": 0, "desc": "Índice de Contratos de Locación (BCRA)"},
     "IPC": {"fuente": "datos", "id": "148.3_INIVELNAL_DICI_M_26", "desfase": 1, "desc": "IPC nacional, nivel general (INDEC)"},
@@ -132,11 +132,9 @@ def _completar_ipc_con_bcra(serie, desde):
 
 
 def actualizar(indice):
-    """Descarga la serie de un índice automático y la guarda (no pisa los valores cargados a mano).
+    """Descarga la serie de un índice y la guarda (no pisa los valores cargados a mano).
     Devuelve la cantidad de meses guardados. Lanza excepción si no hay conexión o falla la fuente."""
     cfg = INDICES[indice]
-    if cfg["fuente"] == "manual":
-        raise ValueError(f"{indice} no tiene fuente automática: se carga a mano.")
     desde = _desde(indice)
     serie = _bajar_bcra(cfg["id"], desde) if cfg["fuente"] == "bcra" else _bajar_datos_gob(cfg["id"], desde)
     if indice == "IPC":
@@ -150,20 +148,6 @@ def actualizar(indice):
     db.ejecutar_muchos("INSERT OR REPLACE INTO indices (indice, mes, valor, origen) VALUES (?,?,?,?)", filas)
     logger.info("Índice %s actualizado: %d meses", indice, len(filas))
     return len(filas)
-
-
-def actualizar_todos():
-    """Devuelve {indice: cantidad | 'mensaje de error'} para los índices automáticos."""
-    resultado = {}
-    for nombre, cfg in INDICES.items():
-        if cfg["fuente"] == "manual":
-            continue
-        try:
-            resultado[nombre] = actualizar(nombre)
-        except Exception as e:
-            logger.warning("No se pudo actualizar %s: %s", nombre, e)
-            resultado[nombre] = f"error: {e}"
-    return resultado
 
 
 def guardar_manual(indice, mes, valor):

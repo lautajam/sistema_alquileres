@@ -29,10 +29,6 @@ def periodo_texto(periodo):
     return f"{config.MESES_ES[int(periodo[5:7]) - 1]} {periodo[:4]}"
 
 
-def periodo_valido(texto):
-    return bool(re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", str(texto or "").strip()))
-
-
 def a_float(texto):
     """'1.250.000,50' o '1250000.5' -> float. Lanza ValueError si no es un número."""
     t = str(texto).strip().replace("$", "").replace(" ", "")

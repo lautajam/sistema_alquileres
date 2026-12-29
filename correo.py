@@ -24,7 +24,6 @@ import string
 from datetime import datetime
 from email.message import EmailMessage
 
-import config
 import alquileres
 import db
 import secreto
@@ -340,12 +339,6 @@ def enviar_recibo(recibo, cc=None, alquiler=None):
 
 def get_mails_enviados():
     return db.consultar("SELECT * FROM mails_enviados ORDER BY id DESC")
-
-
-def recibos_enviados():
-    """Números de recibo (como texto) que ya se mandaron por mail con éxito al menos una vez."""
-    return {f["numero_recibo"] for f in db.consultar(
-        "SELECT DISTINCT numero_recibo FROM mails_enviados WHERE resultado='OK'")}
 
 
 def estado_envios():
